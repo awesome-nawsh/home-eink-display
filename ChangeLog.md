@@ -1,5 +1,31 @@
 # Changelog - Bus Arrival Display
 
+## [V16.1] - Layout editor covers every screen and stays in step with the code
+
+- **`tools/layout_editor.html` rebuilt.** It now has one tab per screen: Bus & Train, Boot checklist, Daytime clock, Sleep screen, and HA dashboard (image upload). The old "Sleep screen" tab, which actually showed the HA dashboard behaviour, is gone. Bus & Train now includes the load bars, journey-time line, `+N more` line and AQI.
+- **Coordinates come from `app/config.py`.** Each number in the editor's embedded JSON is either a `config.py` expression, a literal in the render code, or an editor-only estimate. The inspector shows where each value comes from.
+- **New `tools/sync_layout.py`** rewrites the editor's numbers from `config.py`. `--check` exits 1 on any of: drift, an expression that no longer evaluates, an unclassified number, or a missing `source` function. `tests/test_layout_editor.py` runs it, so the tests fail when the editor falls behind the code.
+- The preview uses the repo's own fonts from `pic/`, with a CDN fallback, so it matches the Pi's glyphs and works offline.
+- `screen_layout.md` §5 rewritten. Stale `main.py` references and several wrong rows fixed: the bus number x position, the load-bar fill widths, the train icons.
+- Limits: `--check` can't see a changed literal in the render code or a moved line range. 6 new tests (214 total).
+
+## [V16] - Web panel: settings grouped by integration, with on/off switches
+
+First release of the v16 batch (layout previewer, integration switches, more live settings).
+
+- **Settings grouped by integration.** The web panel's **Journey Times**, **Home Assistant** and **MQTT** cards each have an on/off switch. Switching a card off greys out its fields; they stay visible but can't be edited.
+- **Switching off never wipes settings.** Saving with a card switched off keeps that card's saved values in `.env`. Without this, the browser's habit of not sending disabled fields would have cleared them.
+- **New `HOME_ASSISTANT_ENABLED`** (default on; blank or unset also means on, so existing `.env` files are unchanged). Setting it to `false` stops every Home Assistant call without deleting the HA settings:
+  - weather comes from Open-Meteo
+  - day-type uses `DAY_TYPE_FALLBACK`
+  - `ha_screen` falls back to `daytime_screen`
+  - the boot checklist skips its HA row
+  - no alerts are sent
+
+  It needs a restart.
+- **One card for everything Home Assistant.** The Home Assistant card holds every HA setting under sub-headings: Connection, Weather & air quality, Day-type sensors, Dashboard screen, Alerts. The separate Home Assistant Alerts card is gone. The legacy `WAKE_HOUR`/`SLEEP_HOUR` now sit under a "Legacy schedule fallback" heading.
+- `design.md` §17 explains the decision. 11 new tests in `test_web_config_toggles.py` (208 at the time).
+
 ## [V15.7] - Docs brought up to date, plus a "check all the docs" rule
 
 Docs only, no code changes.
