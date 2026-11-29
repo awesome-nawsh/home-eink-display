@@ -63,7 +63,9 @@ home-eink-display/
 │   └── bus_display_restart.sudoers.example    # One-time sudoers setup for /api/restart
 ├── tools/
 │   ├── preview_render.py                    # Render any screen to a PNG, no Pi/hardware needed
-│   └── migrate_env.py                        # Migrate an older .env to the current format
+│   ├── layout_editor.html                    # Drag/resize layout mock-up of every screen (open from disk)
+│   ├── sync_layout.py                         # Sync layout_editor.html's numbers from config.py (--check: drift)
+│   └── migrate_env.py                          # Migrate an older .env to the current format
 ├── tests/                                   # stdlib unittest — run via `python -m unittest discover -s tests`
 ├── images/                                  # Photos of the physical display (docs only)
 ├── .env.example                             # Template — commit this

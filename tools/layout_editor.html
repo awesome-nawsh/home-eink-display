@@ -8,6 +8,14 @@
 <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@mdi/font@7.4.47/css/materialdesignicons.min.css">
 <style>
+  /* The repo's own font files (pic/), so the simulated preview uses the
+     same glyphs the Pi renders and works offline. Browsers that refuse
+     file:// font loads from a parent folder (Firefox) fall back to the
+     CDN copies linked above. */
+  @font-face { font-family: "Eink Regular"; src: url("../pic/AtkinsonHyperlegibleNext-Regular.otf"); font-weight: 400; }
+  @font-face { font-family: "Eink Regular"; src: url("../pic/AtkinsonHyperlegibleNext-Bold.otf"); font-weight: 700; }
+  @font-face { font-family: "Eink Icons"; src: url("../pic/materialdesignicons-webfont.ttf"); }
+
   :root {
     --bg: #f4f3ef;
     --panel: #ffffff;
@@ -182,19 +190,13 @@
     width: 100%; height: 100%;
     display: flex; align-items: center;
     overflow: hidden;
-    font-family: 'Atkinson Hyperlegible Next', sans-serif;
+    font-family: "Eink Regular", 'Atkinson Hyperlegible Next', sans-serif;
     line-height: 1.3;
   }
   .sim-body.align-left { justify-content: flex-start; }
   .sim-body.align-center { justify-content: center; }
   .sim-body.align-right { justify-content: flex-end; }
-  .sim-companion {
-    position: absolute;
-    pointer-events: none;
-    white-space: nowrap;
-    font-family: 'Atkinson Hyperlegible Next', sans-serif;
-    z-index: 5;
-  }
+  .sim-icon { font-family: "Eink Icons", "Material Design Icons"; font-style: normal; line-height: 1; }
 
   .handle {
     position: absolute;
@@ -297,7 +299,7 @@
   .ri-source {
     font-family: ui-monospace, "SF Mono", Menlo, monospace;
     font-size: 11.5px; background: #f7f6f1; border-radius: 6px;
-    padding: 8px 10px; line-height: 1.5; word-break: break-word;
+    padding: 8px 10px; line-height: 1.5; word-break: break-word; white-space: pre-wrap;
   }
   .ri-edit-row { margin-bottom: 10px; }
   .ri-edit-row label { font-size: 11px; color: var(--muted); display: block; margin-bottom: 3px; }
@@ -323,11 +325,11 @@
     display: block; font-size: 10.5px; opacity: 0.75; font-weight: 400; margin-top: 1px;
   }
 
-  /* ---------- Sleep-screen panel ---------- */
-  #sleep-panel { display: none; }
-  #sleep-panel .btn { margin-bottom: 8px; }
+  /* ---------- HA-dashboard (image screen) panel ---------- */
+  #ha-panel { display: none; }
+  #ha-panel .btn { margin-bottom: 8px; }
 
-  /* ---------- Canvas image mode (sleep screen) ---------- */
+  /* ---------- Canvas image mode (HA dashboard) ---------- */
   #canvas.image-mode { background-image: none; background-color: #e8e7e1; }
   #canvas.image-mode.has-image { background-color: transparent; }
   #canvas-placeholder {
@@ -354,21 +356,11 @@
   <h1>E-ink layout editor</h1>
   <div class="sub">800 × 480 — Waveshare 7.5&Prime; B/W/R</div>
 
-  <div id="screen-tabs" role="tablist" aria-label="Screen">
-    <button type="button" class="screen-tab active" data-screen="regular" onclick="switchScreen('regular')">
-      Regular display <span class="kind">display_combined_view() — bus/train/weather</span>
-    </button>
-    <button type="button" class="screen-tab" data-screen="boot" onclick="switchScreen('boot')">
-      Boot screen <span class="kind">main() startup, shown once</span>
-    </button>
-    <button type="button" class="screen-tab" data-screen="sleep" onclick="switchScreen('sleep')">
-      Sleep screen <span class="kind">display_sleep_screen() — HA dashboard image</span>
-    </button>
-  </div>
+  <div id="screen-tabs" role="tablist" aria-label="Screen"></div>
 
   <button class="btn primary" onclick="openExport()">Export coordinates</button>
   <button class="btn" onclick="resetLayout()">Reset to current code layout</button>
-  <label class="btn" style="cursor:pointer;">
+  <label class="btn" id="load-label" style="cursor:pointer;">
     Load exported JSON
     <input type="file" id="load-file" accept="application/json" style="display:none;">
   </label>
@@ -406,26 +398,30 @@
     </div>
 
     <div id="hint">
-      Drag boxes to move, drag the bottom-right corner to resize. Shift/Cmd/Ctrl-click (canvas or list) to add/remove from the selection, or drag a box on empty canvas to marquee-select — drag any selected box to move the whole group together. Grid snaps to 5px. Boxes are colored by which image buffer they draw to (black vs red layer), matching the physical display. Dashed boxes are text/labels — their real footprint depends on rendered text, not the box size.
+      Drag boxes to move, drag the bottom-right corner to resize. Shift/Cmd/Ctrl-click (canvas or list) to add/remove from the selection, or drag a box on empty canvas to marquee-select — drag any selected box to move the whole group together. Grid snaps to 5px. Boxes are colored by which image buffer they draw to (black vs red layer), matching the physical display. Dashed boxes are text/labels — their real footprint depends on rendered text, not the box size. Optional elements that aren't drawn by default start hidden ("show" in the list).<br><br>
+      Coordinates come from <code>app/config.py</code>: run <code>python3 tools/sync_layout.py</code> after changing a layout constant (<code>--check</code> reports drift without writing).
     </div>
   </div>
 
-  <div id="sleep-panel">
-    <h2>Sleep screen</h2>
+  <div id="ha-panel">
+    <h2>HA dashboard</h2>
     <div class="ri-note" style="margin-bottom:12px;">
-      Not a coordinate layout. Outside the wake window, <code>display_sleep_screen()</code> fetches a full-canvas screenshot of your Home Assistant dashboard (via a Puppeteer add-on), converts it to grayscale, and pushes it straight to the black buffer. The red buffer stays blank white — there's nothing to position or recolor here.
+      Not a coordinate layout. When its schedule window is active, <code>display_ha_screen()</code> (<code>app/render/ha_screen.py</code>) fetches a full-canvas screenshot of your Home Assistant dashboard (via a Puppeteer add-on), converts it to grayscale, and pushes it straight to the black buffer. The red buffer stays blank white — there's nothing to position or recolor here.
     </div>
     <label class="btn" style="cursor:pointer;">
       Upload a preview image
-      <input type="file" id="sleep-image-input" accept="image/*" style="display:none;">
+      <input type="file" id="ha-image-input" accept="image/*" style="display:none;">
     </label>
-    <button class="btn" onclick="clearSleepImage()">Clear preview image</button>
+    <button class="btn" onclick="clearHaImage()">Clear preview image</button>
     <h2>Driven by (.env)</h2>
     <div class="ri-note">
-      <code>SLEEP_SCREEN_DASHBOARD</code> — HA Lovelace view URL<br>
-      <code>SLEEP_SCREEN_EINK_MODE</code> — 2 = B/W/R viewport hint<br>
-      <code>SLEEP_SCREEN_ZOOM</code>, <code>SLEEP_SCREEN_WAIT</code> — render zoom / delay (ms)<br>
-      <code>SLEEP_SCREEN_THEME</code> — HA theme activated before capture
+      <code>HOME_ASSISTANT_DASHBOARD_URL</code> — Puppeteer add-on base URL<br>
+      <code>HA_SCREEN_DASHBOARD</code> — HA Lovelace view path<br>
+      <code>HA_SCREEN_EINK_MODE</code> — 2 = B/W/R viewport hint<br>
+      <code>HA_SCREEN_ZOOM</code>, <code>HA_SCREEN_WAIT</code> — render zoom / delay (ms)<br>
+      <code>HA_SCREEN_FORMAT</code> — optional image format<br>
+      <code>HA_SCREEN_THEME</code> — HA theme activated before capture<br>
+      (The legacy <code>SLEEP_SCREEN_*</code> names are still read as fallbacks.)
     </div>
   </div>
 </div>
@@ -460,6 +456,11 @@
   <div class="ri-section">
     <h4>Source</h4>
     <div id="ri-source" class="ri-source">—</div>
+  </div>
+
+  <div class="ri-section" id="ri-expr-section">
+    <h4>Derived from (app/config.py)</h4>
+    <div id="ri-expr" class="ri-source">—</div>
   </div>
 
   <div class="ri-section">
@@ -516,57 +517,1090 @@
   </div>
 </div>
 
+<!--
+  Element data for every screen. Edit labels/notes/expressions here by hand,
+  but never the numbers of an "expr" key: run `python3 tools/sync_layout.py`
+  to recompute them from app/config.py (`--check` reports drift; the test
+  suite runs it too — tests/test_layout_editor.py). Each of x/y/w/h (and
+  font.size) is listed in exactly one of:
+    expr    — the config.py expression it derives from
+    literal — a bare number in the render code (change it there AND here)
+    approx  — an editor-only estimate (text box footprints, centred-group x)
+-->
+<script type="application/json" id="layout-data">
+{
+  "version": 1,
+  "screens": [
+    {
+      "id": "bus_train",
+      "label": "Bus & Train",
+      "kind": "elements",
+      "subtitle": "display_combined_view(), app/render/bus_train.py",
+      "groups": ["Header", "Structure", "Bus column", "Train column", "Weather", "Footer"],
+      "elements": [
+        {
+          "id": "bus_marker_icon",
+          "label": "Bus marker icon",
+          "group": "Header",
+          "type": "icon",
+          "color": "black",
+          "x": 15,
+          "y": 5,
+          "w": 50,
+          "h": 50,
+          "expr": {"x": "HEADER_ICON_X", "y": "HEADER_ICON_Y", "w": "HEADER_ICON_SIZE", "h": "HEADER_ICON_SIZE", "size": "HEADER_ICON_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "icon", "size": 50, "align": "left"},
+          "source": {"func": "display_combined_view()", "file": "app/render/bus_train.py", "lines": "328"},
+          "note": "MDI.BUS_MARKER at (HEADER_ICON_X, HEADER_ICON_Y), size HEADER_ICON_SIZE."
+        },
+        {
+          "id": "timestamp",
+          "label": "Timestamp (Updated + date)",
+          "group": "Header",
+          "type": "text",
+          "color": "red",
+          "x": 645,
+          "y": 10,
+          "w": 140,
+          "h": 36,
+          "expr": {"x": "SCREEN_WIDTH - TEXT_RIGHT_MARGIN - 140", "size": "FONT_TIMESTAMP"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 18, "align": "right"},
+          "source": {"func": "draw_timestamp()", "file": "app/render/bus_train.py", "lines": "33-54"},
+          "note": "Right-aligned (anchor \"ra\") to SCREEN_WIDTH - TEXT_RIGHT_MARGIN; the box is 140px wide ending there. y=10 is draw_timestamp()'s literal default.",
+          "fillNote": "Two lines: 'Updated: HH:MM' (FONT_TIMESTAMP, plus ' ★' after a manual refresh) at y, and the date '%d %b %Y' (FONT_SMALL) at y+22, both right-aligned."
+        },
+        {
+          "id": "header_a_text",
+          "label": "Left header text (A_HEADER)",
+          "group": "Header",
+          "type": "text",
+          "color": "red",
+          "x": 80,
+          "y": 18,
+          "w": 220,
+          "h": 32,
+          "expr": {"y": "HEADER_TEXT_Y", "size": "FONT_HEADER"},
+          "literal": ["x"],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 28, "align": "left"},
+          "source": {"func": "display_combined_view()", "file": "app/render/bus_train.py", "lines": "338"},
+          "note": "HEADER_A (A_HEADER in .env, default 'Bus Stop') at (80, HEADER_TEXT_Y); x=80 is literal in the code."
+        },
+        {
+          "id": "header_a_divider",
+          "label": "Left header divider",
+          "group": "Structure",
+          "type": "line",
+          "color": "red",
+          "x": 10,
+          "y": 55,
+          "w": 380,
+          "h": 1,
+          "expr": {"x": "SCREEN_MARGIN", "y": "HEADER_DIVIDER_Y", "w": "COLUMN_OFFSET - 2 * SCREEN_MARGIN"},
+          "literal": ["h"],
+          "approx": [],
+          "font": null,
+          "source": {"func": "display_combined_view()", "file": "app/render/bus_train.py", "lines": "339"},
+          "note": "(SCREEN_MARGIN, HEADER_DIVIDER_Y) to (COLUMN_OFFSET - SCREEN_MARGIN, HEADER_DIVIDER_Y), width 1."
+        },
+        {
+          "id": "center_divider",
+          "label": "Center vertical divider",
+          "group": "Structure",
+          "type": "line",
+          "color": "red",
+          "x": 400,
+          "y": 60,
+          "w": 2,
+          "h": 410,
+          "expr": {"x": "COLUMN_OFFSET", "y": "COLUMN_DIVIDER_TOP_Y", "w": "DIVIDER_WIDTH", "h": "SCREEN_HEIGHT - SCREEN_MARGIN - COLUMN_DIVIDER_TOP_Y"},
+          "literal": [],
+          "approx": [],
+          "font": null,
+          "source": {"func": "display_combined_view()", "file": "app/render/bus_train.py", "lines": "334-335"},
+          "note": "x=COLUMN_OFFSET from COLUMN_DIVIDER_TOP_Y to SCREEN_HEIGHT - SCREEN_MARGIN, width DIVIDER_WIDTH."
+        },
+        {
+          "id": "journey_header_icon",
+          "label": "Journey header icon (optional)",
+          "group": "Bus column",
+          "type": "icon",
+          "color": "red",
+          "x": 25,
+          "y": 70,
+          "w": 20,
+          "h": 20,
+          "expr": {"x": "JOURNEY_ICON_X", "y": "BUS_BOX_Y_OFFSET"},
+          "literal": ["w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 20, "align": "left"},
+          "hidden": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "103-109"},
+          "note": "Only when SHOW_JOURNEY_TIME is on and a journey time exists. MDI.MAP_MARKER_DISTANCE, size 20. When drawn, every bus row below moves down by JOURNEY_HEADER_GAP — hidden by default so the rows shown match the no-header layout."
+        },
+        {
+          "id": "journey_header_text",
+          "label": "Journey header text (optional)",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 50,
+          "y": 72,
+          "w": 300,
+          "h": 20,
+          "expr": {"y": "BUS_BOX_Y_OFFSET + 2", "size": "FONT_MEDIUM"},
+          "literal": ["x"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "hidden": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "103-109"},
+          "note": "'Journeys to: {JOURNEY_DESTINATION_SHORT or JOURNEY_DESTINATION}' (cut to 25 chars) at (50, y+2); x=50 is literal."
+        },
+        {
+          "id": "journey_header_divider",
+          "label": "Journey header divider (optional)",
+          "group": "Bus column",
+          "type": "line",
+          "color": "black",
+          "x": 20,
+          "y": 96,
+          "w": 380,
+          "h": 1,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + 26", "w": "COLUMN_OFFSET - BUS_SECTION_X"},
+          "literal": ["h"],
+          "approx": [],
+          "font": null,
+          "hidden": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "108"},
+          "note": "(BUS_SECTION_X, y+26) to (COLUMN_OFFSET, y+26), width 1, black."
+        },
+        {
+          "id": "bus_box_1",
+          "label": "Bus 1: number box",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "black",
+          "x": 20,
+          "y": 80,
+          "w": 160,
+          "h": 60,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_TOP_GAP", "w": "BUS_BOX_WIDTH", "h": "BUS_BOX_HEIGHT", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "bold", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "117-131"},
+          "note": "Filled black rect, box_top = y + BUS_BOX_TOP_GAP (row y = BUS_BOX_Y_OFFSET). Rows repeat every BUS_BOX_Y_SPACING; fit_bus_rows() draws only as many as fit above BUS_SECTION_BOTTOM (4 without journey lines).",
+          "fillNote": "Service number punched out in white (fill=255 on the black buffer), bold BUS_NUMBER_FONT_SIZE, at x=50 (literal), anchor \"lm\" at box_center_y - 5."
+        },
+        {
+          "id": "bus_times_1",
+          "label": "Bus 1: arrival times",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 200,
+          "y": 94,
+          "w": 170,
+          "h": 32,
+          "expr": {"x": "BUS_TIMES_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 - 16", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "133-142"},
+          "note": "'3 | 15 | 28' ('Arr' for <= 0 min) at BUS_TIMES_X, anchor \"lm\" on the box's vertical centre. Font is main.py's default_font = get_font(BUS_NUMBER_FONT_SIZE); the box is 32px tall centred on it."
+        },
+        {
+          "id": "bus_load_1",
+          "label": "Bus 1: load icon + text",
+          "group": "Bus column",
+          "type": "text",
+          "color": "red",
+          "x": 195,
+          "y": 125,
+          "w": 85,
+          "h": 18,
+          "expr": {"x": "BUS_LOAD_ICON_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 + BUS_BOX_HEIGHT // 4 + LOAD_TEXT_Y_NUDGE - 8", "size": "LOAD_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "145-163"},
+          "note": "Load icon at (BUS_LOAD_ICON_X, load_text_y - 2), text at BUS_LOAD_TEXT_X. load_text_y = box centre + BUS_BOX_HEIGHT/4 - half the text's ink height + LOAD_TEXT_Y_NUDGE; the '- 8' approximates half the 16pt ink height plus the icon's 2px lift.",
+          "fillNote": "BUS_LOAD_MAP_ICON icon (size LOAD_FONT_SIZE) then 'Seats' / 'Standing' / 'Limited', both red."
+        },
+        {
+          "id": "bus_load_bar_1",
+          "label": "Bus 1: load bar",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "red",
+          "x": 150,
+          "y": 85,
+          "w": 20,
+          "h": 50,
+          "expr": {"x": "BUS_LOAD_BAR_X1", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_TOP_GAP + 5", "w": "BUS_LOAD_BAR_X2 - BUS_LOAD_BAR_X1", "h": "BUS_BOX_HEIGHT - 10"},
+          "literal": [],
+          "approx": [],
+          "font": null,
+          "onTop": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "165-168"},
+          "note": "White slot cut into the black box (box_top+5 to box_top+BUS_BOX_HEIGHT-5), with a red fill rising from the bottom by BUS_LOAD_MAP_SIZE[load] // 2 px.",
+          "fillNote": "Two buffers: the slot is erased (fill=255) on the black buffer; the fill is drawn on the red buffer. Drawn above the black box here so it stays visible."
+        },
+        {
+          "id": "journey_time_1",
+          "label": "Bus 1: journey time line",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 25,
+          "y": 148,
+          "w": 200,
+          "h": 22,
+          "expr": {"x": "JOURNEY_ICON_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT + JOURNEY_Y_GAP", "h": "JOURNEY_LINE_HEIGHT", "size": "FONT_TIMESTAMP"},
+          "literal": [],
+          "approx": ["w"],
+          "font": {"key": "regular", "size": 18, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "170-181"},
+          "note": "Only for services with a journey time. Timer icon (red, 18) at (JOURNEY_ICON_X, journey_y), text at (48, journey_y + 2) — x=48 is literal. Any row can have one; it takes JOURNEY_Y_GAP + JOURNEY_LINE_HEIGHT more room, which fit_bus_rows() accounts for.",
+          "fillNote": "Red MDI.TIMER icon + black '{total}min (arrive ~HH:MM)'."
+        },
+        {
+          "id": "bus_box_2",
+          "label": "Bus 2: number box",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "black",
+          "x": 20,
+          "y": 185,
+          "w": 160,
+          "h": 60,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP", "w": "BUS_BOX_WIDTH", "h": "BUS_BOX_HEIGHT", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "bold", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "117-131"},
+          "note": "Filled black rect, box_top = y + BUS_BOX_TOP_GAP (row y = BUS_BOX_Y_OFFSET + BUS_BOX_Y_SPACING). Rows repeat every BUS_BOX_Y_SPACING; fit_bus_rows() draws only as many as fit above BUS_SECTION_BOTTOM (4 without journey lines).",
+          "fillNote": "Service number punched out in white (fill=255 on the black buffer), bold BUS_NUMBER_FONT_SIZE, at x=50 (literal), anchor \"lm\" at box_center_y - 5."
+        },
+        {
+          "id": "bus_times_2",
+          "label": "Bus 2: arrival times",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 200,
+          "y": 199,
+          "w": 170,
+          "h": 32,
+          "expr": {"x": "BUS_TIMES_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 - 16", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "133-142"},
+          "note": "'3 | 15 | 28' ('Arr' for <= 0 min) at BUS_TIMES_X, anchor \"lm\" on the box's vertical centre. Font is main.py's default_font = get_font(BUS_NUMBER_FONT_SIZE); the box is 32px tall centred on it."
+        },
+        {
+          "id": "bus_load_2",
+          "label": "Bus 2: load icon + text",
+          "group": "Bus column",
+          "type": "text",
+          "color": "red",
+          "x": 195,
+          "y": 230,
+          "w": 85,
+          "h": 18,
+          "expr": {"x": "BUS_LOAD_ICON_X", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 + BUS_BOX_HEIGHT // 4 + LOAD_TEXT_Y_NUDGE - 8", "size": "LOAD_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "145-163"},
+          "note": "Load icon at (BUS_LOAD_ICON_X, load_text_y - 2), text at BUS_LOAD_TEXT_X. load_text_y = box centre + BUS_BOX_HEIGHT/4 - half the text's ink height + LOAD_TEXT_Y_NUDGE; the '- 8' approximates half the 16pt ink height plus the icon's 2px lift.",
+          "fillNote": "BUS_LOAD_MAP_ICON icon (size LOAD_FONT_SIZE) then 'Seats' / 'Standing' / 'Limited', both red."
+        },
+        {
+          "id": "bus_load_bar_2",
+          "label": "Bus 2: load bar",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "red",
+          "x": 150,
+          "y": 190,
+          "w": 20,
+          "h": 50,
+          "expr": {"x": "BUS_LOAD_BAR_X1", "y": "BUS_BOX_Y_OFFSET + BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + 5", "w": "BUS_LOAD_BAR_X2 - BUS_LOAD_BAR_X1", "h": "BUS_BOX_HEIGHT - 10"},
+          "literal": [],
+          "approx": [],
+          "font": null,
+          "onTop": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "165-168"},
+          "note": "White slot cut into the black box (box_top+5 to box_top+BUS_BOX_HEIGHT-5), with a red fill rising from the bottom by BUS_LOAD_MAP_SIZE[load] // 2 px.",
+          "fillNote": "Two buffers: the slot is erased (fill=255) on the black buffer; the fill is drawn on the red buffer. Drawn above the black box here so it stays visible."
+        },
+        {
+          "id": "bus_box_3",
+          "label": "Bus 3: number box",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "black",
+          "x": 20,
+          "y": 290,
+          "w": 160,
+          "h": 60,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + 2 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP", "w": "BUS_BOX_WIDTH", "h": "BUS_BOX_HEIGHT", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "bold", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "117-131"},
+          "note": "Filled black rect, box_top = y + BUS_BOX_TOP_GAP (row y = BUS_BOX_Y_OFFSET + 2 * BUS_BOX_Y_SPACING). Rows repeat every BUS_BOX_Y_SPACING; fit_bus_rows() draws only as many as fit above BUS_SECTION_BOTTOM (4 without journey lines).",
+          "fillNote": "Service number punched out in white (fill=255 on the black buffer), bold BUS_NUMBER_FONT_SIZE, at x=50 (literal), anchor \"lm\" at box_center_y - 5."
+        },
+        {
+          "id": "bus_times_3",
+          "label": "Bus 3: arrival times",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 200,
+          "y": 304,
+          "w": 170,
+          "h": 32,
+          "expr": {"x": "BUS_TIMES_X", "y": "BUS_BOX_Y_OFFSET + 2 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 - 16", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "133-142"},
+          "note": "'3 | 15 | 28' ('Arr' for <= 0 min) at BUS_TIMES_X, anchor \"lm\" on the box's vertical centre. Font is main.py's default_font = get_font(BUS_NUMBER_FONT_SIZE); the box is 32px tall centred on it."
+        },
+        {
+          "id": "bus_load_3",
+          "label": "Bus 3: load icon + text",
+          "group": "Bus column",
+          "type": "text",
+          "color": "red",
+          "x": 195,
+          "y": 335,
+          "w": 85,
+          "h": 18,
+          "expr": {"x": "BUS_LOAD_ICON_X", "y": "BUS_BOX_Y_OFFSET + 2 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 + BUS_BOX_HEIGHT // 4 + LOAD_TEXT_Y_NUDGE - 8", "size": "LOAD_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "145-163"},
+          "note": "Load icon at (BUS_LOAD_ICON_X, load_text_y - 2), text at BUS_LOAD_TEXT_X. load_text_y = box centre + BUS_BOX_HEIGHT/4 - half the text's ink height + LOAD_TEXT_Y_NUDGE; the '- 8' approximates half the 16pt ink height plus the icon's 2px lift.",
+          "fillNote": "BUS_LOAD_MAP_ICON icon (size LOAD_FONT_SIZE) then 'Seats' / 'Standing' / 'Limited', both red."
+        },
+        {
+          "id": "bus_load_bar_3",
+          "label": "Bus 3: load bar",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "red",
+          "x": 150,
+          "y": 295,
+          "w": 20,
+          "h": 50,
+          "expr": {"x": "BUS_LOAD_BAR_X1", "y": "BUS_BOX_Y_OFFSET + 2 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + 5", "w": "BUS_LOAD_BAR_X2 - BUS_LOAD_BAR_X1", "h": "BUS_BOX_HEIGHT - 10"},
+          "literal": [],
+          "approx": [],
+          "font": null,
+          "onTop": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "165-168"},
+          "note": "White slot cut into the black box (box_top+5 to box_top+BUS_BOX_HEIGHT-5), with a red fill rising from the bottom by BUS_LOAD_MAP_SIZE[load] // 2 px.",
+          "fillNote": "Two buffers: the slot is erased (fill=255) on the black buffer; the fill is drawn on the red buffer. Drawn above the black box here so it stays visible."
+        },
+        {
+          "id": "bus_box_4",
+          "label": "Bus 4: number box",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "black",
+          "x": 20,
+          "y": 395,
+          "w": 160,
+          "h": 60,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP", "w": "BUS_BOX_WIDTH", "h": "BUS_BOX_HEIGHT", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "bold", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "117-131"},
+          "note": "Filled black rect, box_top = y + BUS_BOX_TOP_GAP (row y = BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING). Rows repeat every BUS_BOX_Y_SPACING; fit_bus_rows() draws only as many as fit above BUS_SECTION_BOTTOM (4 without journey lines).",
+          "fillNote": "Service number punched out in white (fill=255 on the black buffer), bold BUS_NUMBER_FONT_SIZE, at x=50 (literal), anchor \"lm\" at box_center_y - 5."
+        },
+        {
+          "id": "bus_times_4",
+          "label": "Bus 4: arrival times",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 200,
+          "y": 409,
+          "w": 170,
+          "h": 32,
+          "expr": {"x": "BUS_TIMES_X", "y": "BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 - 16", "size": "BUS_NUMBER_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 32, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "133-142"},
+          "note": "'3 | 15 | 28' ('Arr' for <= 0 min) at BUS_TIMES_X, anchor \"lm\" on the box's vertical centre. Font is main.py's default_font = get_font(BUS_NUMBER_FONT_SIZE); the box is 32px tall centred on it."
+        },
+        {
+          "id": "bus_load_4",
+          "label": "Bus 4: load icon + text",
+          "group": "Bus column",
+          "type": "text",
+          "color": "red",
+          "x": 195,
+          "y": 440,
+          "w": 85,
+          "h": 18,
+          "expr": {"x": "BUS_LOAD_ICON_X", "y": "BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT // 2 + BUS_BOX_HEIGHT // 4 + LOAD_TEXT_Y_NUDGE - 8", "size": "LOAD_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "145-163"},
+          "note": "Load icon at (BUS_LOAD_ICON_X, load_text_y - 2), text at BUS_LOAD_TEXT_X. load_text_y = box centre + BUS_BOX_HEIGHT/4 - half the text's ink height + LOAD_TEXT_Y_NUDGE; the '- 8' approximates half the 16pt ink height plus the icon's 2px lift.",
+          "fillNote": "BUS_LOAD_MAP_ICON icon (size LOAD_FONT_SIZE) then 'Seats' / 'Standing' / 'Limited', both red."
+        },
+        {
+          "id": "bus_load_bar_4",
+          "label": "Bus 4: load bar",
+          "group": "Bus column",
+          "type": "rect",
+          "color": "red",
+          "x": 150,
+          "y": 400,
+          "w": 20,
+          "h": 50,
+          "expr": {"x": "BUS_LOAD_BAR_X1", "y": "BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + 5", "w": "BUS_LOAD_BAR_X2 - BUS_LOAD_BAR_X1", "h": "BUS_BOX_HEIGHT - 10"},
+          "literal": [],
+          "approx": [],
+          "font": null,
+          "onTop": true,
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "165-168"},
+          "note": "White slot cut into the black box (box_top+5 to box_top+BUS_BOX_HEIGHT-5), with a red fill rising from the bottom by BUS_LOAD_MAP_SIZE[load] // 2 px.",
+          "fillNote": "Two buffers: the slot is erased (fill=255) on the black buffer; the fill is drawn on the red buffer. Drawn above the black box here so it stays visible."
+        },
+        {
+          "id": "bus_more",
+          "label": "'+N more' overflow line",
+          "group": "Bus column",
+          "type": "text",
+          "color": "black",
+          "x": 20,
+          "y": 457,
+          "w": 300,
+          "h": 18,
+          "expr": {"x": "BUS_SECTION_X", "y": "BUS_BOX_Y_OFFSET + 3 * BUS_BOX_Y_SPACING + BUS_BOX_TOP_GAP + BUS_BOX_HEIGHT + 2", "h": "BUS_MORE_LINE_HEIGHT - 2", "size": "FONT_MEDIUM"},
+          "literal": [],
+          "approx": ["w"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_bus_section()", "file": "app/render/bus_train.py", "lines": "185-192"},
+          "note": "Only when more services arrive than fit_bus_rows() allows: '+N more: 961, 970' (cut to 40 chars) 2px below the last row drawn (rows_bottom + 2). Shown under row 4, the most that fit without journey lines. BUS_MORE_LINE_HEIGHT is the room every non-last row must leave for it above BUS_SECTION_BOTTOM."
+        },
+        {
+          "id": "train_header_icon",
+          "label": "Train section icon",
+          "group": "Train column",
+          "type": "icon",
+          "color": "black",
+          "x": 415,
+          "y": 8,
+          "w": 40,
+          "h": 40,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT - 5"},
+          "literal": ["y", "w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 40, "align": "left"},
+          "source": {"func": "draw_train_section()", "file": "app/render/bus_train.py", "lines": "245"},
+          "note": "MDI.SUBWAY at (train_x - 5, 8), size 40; train_x = COLUMN_OFFSET + TRAIN_COLUMN_INDENT. y and size are literal."
+        },
+        {
+          "id": "train_header_text",
+          "label": "'Train Status' header",
+          "group": "Train column",
+          "type": "text",
+          "color": "red",
+          "x": 465,
+          "y": 18,
+          "w": 220,
+          "h": 32,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT + 45", "y": "HEADER_TEXT_Y", "size": "FONT_HEADER"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 28, "align": "left"},
+          "source": {"func": "draw_train_section()", "file": "app/render/bus_train.py", "lines": "247"},
+          "note": "(train_x + 45, HEADER_TEXT_Y), bold FONT_HEADER."
+        },
+        {
+          "id": "train_header_divider",
+          "label": "Train header divider",
+          "group": "Structure",
+          "type": "line",
+          "color": "red",
+          "x": 420,
+          "y": 55,
+          "w": 370,
+          "h": 1,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "HEADER_DIVIDER_Y", "w": "SCREEN_WIDTH - SCREEN_MARGIN - (COLUMN_OFFSET + TRAIN_COLUMN_INDENT)"},
+          "literal": ["h"],
+          "approx": [],
+          "font": null,
+          "source": {"func": "draw_train_section()", "file": "app/render/bus_train.py", "lines": "248"},
+          "note": "(train_x, HEADER_DIVIDER_Y) to (SCREEN_WIDTH - SCREEN_MARGIN, HEADER_DIVIDER_Y), width 1."
+        },
+        {
+          "id": "train_status_icon",
+          "label": "Train status icon",
+          "group": "Train column",
+          "type": "icon",
+          "color": "red",
+          "x": 420,
+          "y": 70,
+          "w": 24,
+          "h": 24,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "TRAIN_SECTION_Y_OFFSET"},
+          "literal": ["w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 24, "align": "left"},
+          "source": {"func": "draw_train_section()", "file": "app/render/bus_train.py", "lines": "265-278"},
+          "note": "All clear: MDI.CHECK_CIRCLE, size 24. Each disruption: MDI.ALERT_CIRCLE, size 20, at the same x. API failing: MDI.ALERT_CIRCLE, 24."
+        },
+        {
+          "id": "train_status_text",
+          "label": "Train status body",
+          "group": "Train column",
+          "type": "text",
+          "color": "black",
+          "x": 450,
+          "y": 72,
+          "w": 300,
+          "h": 116,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT + 30", "y": "TRAIN_SECTION_Y_OFFSET + 2", "h": "2 * TRAIN_LINE_SPACING + TRAIN_LINE_SPACING_SMALL + 24", "size": "FONT_SECTION"},
+          "literal": [],
+          "approx": ["w"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "draw_train_section()", "file": "app/render/bus_train.py", "lines": "265-313"},
+          "note": "All clear: 4 lines at train_x + 30, spaced TRAIN_LINE_SPACING / TRAIN_LINE_SPACING / TRAIN_LINE_SPACING_SMALL (the '+ 24' in h is the last line's height). Disruptions start at train_x + 25 and grow down until they reach the weather divider — this box is the all-clear footprint.",
+          "fillNote": "Disruption mode (toggle above): red 'Line:', black 'Dir:' and station list (FONT_MEDIUM), then an optional red divider + 'Alert:' and up to 3 lines of BOTTOM_FONT_SIZE advisory text."
+        },
+        {
+          "id": "weather_divider",
+          "label": "Weather divider",
+          "group": "Weather",
+          "type": "line",
+          "color": "red",
+          "x": 420,
+          "y": 340,
+          "w": 370,
+          "h": 1,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT", "w": "SCREEN_WIDTH - SCREEN_MARGIN - (COLUMN_OFFSET + TRAIN_COLUMN_INDENT)"},
+          "literal": ["h"],
+          "approx": [],
+          "font": null,
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "202-205"},
+          "note": "weather_y = SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT, from x_start (= train_x) to SCREEN_WIDTH - SCREEN_MARGIN. The whole section is skipped when weather is unavailable."
+        },
+        {
+          "id": "weather_header",
+          "label": "'Weather' header",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 420,
+          "y": 355,
+          "w": 100,
+          "h": 24,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP", "size": "FONT_SECTION"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 20, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "208-211"},
+          "note": "Bold FONT_SECTION, WEATHER_POST_DIVIDER_GAP below the divider."
+        },
+        {
+          "id": "weather_icon",
+          "label": "Weather condition icon",
+          "group": "Weather",
+          "type": "icon",
+          "color": "black",
+          "x": 420,
+          "y": 383,
+          "w": 35,
+          "h": 35,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP"},
+          "literal": ["w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 35, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "213-215"},
+          "note": "get_weather_icon(condition), size 35 (literal), WEATHER_HEADER_GAP below the header."
+        },
+        {
+          "id": "weather_temp",
+          "label": "Temperature",
+          "group": "Weather",
+          "type": "text",
+          "color": "red",
+          "x": 465,
+          "y": 388,
+          "w": 80,
+          "h": 28,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT + 45", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP + 5", "size": "FONT_LARGE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 24, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "217-220"},
+          "note": "'{temp}°C' at (x_start + 45, icon_y + 5)."
+        },
+        {
+          "id": "weather_condition",
+          "label": "Condition text",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 420,
+          "y": 423,
+          "w": 140,
+          "h": 20,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP + 40", "size": "FONT_MEDIUM"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 16, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "222-224"},
+          "note": "condition.title()[:15] at (x_start, icon_y + 40). The raw HA string is title-cased as-is ('partlycloudy' -> 'Partlycloudy')."
+        },
+        {
+          "id": "weather_humidity",
+          "label": "Humidity icon + text",
+          "group": "Weather",
+          "type": "text",
+          "color": "red",
+          "x": 420,
+          "y": 448,
+          "w": 80,
+          "h": 18,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP + 65", "size": "BOTTOM_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 14, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "226-230"},
+          "note": "MDI.WATER_PERCENT (18) at (x_start, icon_y + 65), '{humidity}%' at x_start + 23. Omitted without humidity."
+        },
+        {
+          "id": "weather_aqi",
+          "label": "Air quality icon + text",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 510,
+          "y": 448,
+          "w": 120,
+          "h": 18,
+          "expr": {"x": "COLUMN_OFFSET + TRAIN_COLUMN_INDENT + 90", "y": "SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT + WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP + 65", "size": "BOTTOM_FONT_SIZE"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 14, "align": "left"},
+          "source": {"func": "draw_weather_section_right()", "file": "app/render/bus_train.py", "lines": "232-238"},
+          "note": "Same row as humidity, 90px right of it (at x_start when there's no humidity). MDI.LEAF (18) + 'AQI {value}' (HA sensor) or 'PSI {value}' (NEA fallback). Omitted when neither is available."
+        },
+        {
+          "id": "mqtt_icon",
+          "label": "Home automation / MQTT icon",
+          "group": "Footer",
+          "type": "icon",
+          "color": "red",
+          "x": 730,
+          "y": 410,
+          "w": 50,
+          "h": 50,
+          "expr": {"x": "SCREEN_WIDTH - 70", "y": "SCREEN_HEIGHT - 70", "w": "HEADER_ICON_SIZE", "h": "HEADER_ICON_SIZE", "size": "HEADER_ICON_SIZE"},
+          "literal": [],
+          "approx": [],
+          "font": {"key": "icon", "size": 50, "align": "left"},
+          "source": {"func": "display_combined_view()", "file": "app/render/bus_train.py", "lines": "331-332"},
+          "note": "MDI.HOME_AUTOMATION at (SCREEN_WIDTH - 70, SCREEN_HEIGHT - 70), only while MQTT is connected."
+        }
+      ]
+    },
+    {
+      "id": "boot",
+      "label": "Boot checklist",
+      "kind": "elements",
+      "subtitle": "display_boot_checklist(), app/render/boot_screen.py",
+      "groups": ["Header", "Structure", "Checklist", "Footer"],
+      "elements": [
+        {
+          "id": "boot_icon",
+          "label": "Bus marker icon",
+          "group": "Header",
+          "type": "icon",
+          "color": "black",
+          "x": 15,
+          "y": 5,
+          "w": 50,
+          "h": 50,
+          "expr": {"x": "HEADER_ICON_X", "y": "HEADER_ICON_Y"},
+          "literal": ["w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 50, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "25"},
+          "note": "MDI.BUS_MARKER at (HEADER_ICON_X, HEADER_ICON_Y); size=50 is literal here (same value as HEADER_ICON_SIZE)."
+        },
+        {
+          "id": "boot_title",
+          "label": "'System Starting...' title",
+          "group": "Header",
+          "type": "text",
+          "color": "black",
+          "x": 85,
+          "y": 18,
+          "w": 260,
+          "h": 32,
+          "expr": {"y": "HEADER_TEXT_Y", "size": "FONT_HEADER"},
+          "literal": ["x"],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 28, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "26"},
+          "note": "(85, HEADER_TEXT_Y), bold FONT_HEADER, black; x=85 is literal."
+        },
+        {
+          "id": "boot_divider",
+          "label": "Header divider",
+          "group": "Structure",
+          "type": "line",
+          "color": "black",
+          "x": 10,
+          "y": 55,
+          "w": 780,
+          "h": 2,
+          "expr": {"x": "SCREEN_MARGIN", "w": "SCREEN_WIDTH - 2 * SCREEN_MARGIN", "h": "DIVIDER_WIDTH"},
+          "literal": ["y"],
+          "approx": [],
+          "font": null,
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "27"},
+          "note": "Full width, (SCREEN_MARGIN, 55) to (SCREEN_WIDTH - SCREEN_MARGIN, 55), width DIVIDER_WIDTH, black. y=55 is literal (equal to HEADER_DIVIDER_Y, but not written as it)."
+        },
+        {
+          "id": "boot_check_1",
+          "label": "Check row 1: Network",
+          "group": "Checklist",
+          "type": "text",
+          "color": "black",
+          "x": 30,
+          "y": 80,
+          "w": 200,
+          "h": 26,
+          "expr": {},
+          "literal": ["x", "y", "size"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "29-34"},
+          "note": "Row 1 of boot_checks.run_all_checks(): rows start at y=80 and step 34px (both literal). Icon (24) at x=30, label at (65, y + 2), get_font(20).",
+          "fillNote": "MDI.CHECK_CIRCLE if the check passed, MDI.ALERT_CIRCLE if it failed, then 'Network'. All black."
+        },
+        {
+          "id": "boot_check_2",
+          "label": "Check row 2: Internet",
+          "group": "Checklist",
+          "type": "text",
+          "color": "black",
+          "x": 30,
+          "y": 114,
+          "w": 200,
+          "h": 26,
+          "expr": {},
+          "literal": ["x", "y", "size"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "29-34"},
+          "note": "Row 2 of boot_checks.run_all_checks(): rows start at y=80 and step 34px (both literal). Icon (24) at x=30, label at (65, y + 2), get_font(20).",
+          "fillNote": "MDI.CHECK_CIRCLE if the check passed, MDI.ALERT_CIRCLE if it failed, then 'Internet'. All black."
+        },
+        {
+          "id": "boot_check_3",
+          "label": "Check row 3: LTA API",
+          "group": "Checklist",
+          "type": "text",
+          "color": "black",
+          "x": 30,
+          "y": 148,
+          "w": 200,
+          "h": 26,
+          "expr": {},
+          "literal": ["x", "y", "size"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "29-34"},
+          "note": "Row 3 of boot_checks.run_all_checks(): rows start at y=80 and step 34px (both literal). Icon (24) at x=30, label at (65, y + 2), get_font(20).",
+          "fillNote": "MDI.CHECK_CIRCLE if the check passed, MDI.ALERT_CIRCLE if it failed, then 'LTA API'. All black."
+        },
+        {
+          "id": "boot_check_4",
+          "label": "Check row 4: Home Assistant",
+          "group": "Checklist",
+          "type": "text",
+          "color": "black",
+          "x": 30,
+          "y": 182,
+          "w": 200,
+          "h": 26,
+          "expr": {},
+          "literal": ["x", "y", "size"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "29-34"},
+          "note": "Row 4 of boot_checks.run_all_checks(): rows start at y=80 and step 34px (both literal). Icon (24) at x=30, label at (65, y + 2), get_font(20).",
+          "fillNote": "MDI.CHECK_CIRCLE if the check passed, MDI.ALERT_CIRCLE if it failed, then 'Home Assistant'. All black."
+        },
+        {
+          "id": "boot_time_text",
+          "label": "'Booted: {time}' footer",
+          "group": "Footer",
+          "type": "text",
+          "color": "red",
+          "x": 270,
+          "y": 443,
+          "w": 260,
+          "h": 24,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 130", "y": "SCREEN_HEIGHT - 25 - 12", "size": "FONT_TIMESTAMP"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 18, "align": "center"},
+          "source": {"func": "display_boot_checklist()", "file": "app/render/boot_screen.py", "lines": "36-42"},
+          "note": "Centred (anchor \"mm\") at (SCREEN_WIDTH // 2, SCREEN_HEIGHT - 25); the box is 260x24 around that point. Format '%H:%M on %d %b %Y'."
+        }
+      ]
+    },
+    {
+      "id": "daytime",
+      "label": "Daytime clock",
+      "kind": "elements",
+      "subtitle": "display_daytime_screen(), app/render/daytime_screen.py",
+      "groups": ["Clock", "Weather"],
+      "elements": [
+        {
+          "id": "clock_text",
+          "label": "Word clock",
+          "group": "Clock",
+          "type": "text",
+          "color": "black",
+          "x": 100,
+          "y": 118,
+          "w": 600,
+          "h": 64,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 300", "size": "FONT_CLOCK"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 64, "align": "center"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "106-107"},
+          "note": "time_in_words(), e.g. 'Quarter to twelve', centred (anchor \"mm\") at (SCREEN_WIDTH // 2, 150); y=150 is literal, the box is 600x64 around it."
+        },
+        {
+          "id": "date_text",
+          "label": "Date",
+          "group": "Clock",
+          "type": "text",
+          "color": "black",
+          "x": 230,
+          "y": 227,
+          "w": 340,
+          "h": 36,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 170", "size": "FONT_HEADER"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 28, "align": "center"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "108-109"},
+          "note": "'Thursday 2 July' centred at (SCREEN_WIDTH // 2, 245); y=245 is literal."
+        },
+        {
+          "id": "day_weather_icon",
+          "label": "Weather icon",
+          "group": "Weather",
+          "type": "icon",
+          "color": "black",
+          "x": 266,
+          "y": 336,
+          "w": 48,
+          "h": 48,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 134"},
+          "literal": ["y", "w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 48, "align": "left"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "113-137"},
+          "note": "get_weather_icon(), size 48, centred on row_y = 360 (literal). The icon, temperature and condition are centred as one group, so x depends on the text widths — these x values are for the sample '29°C Partly Cloudy'."
+        },
+        {
+          "id": "day_weather_temp",
+          "label": "Temperature",
+          "group": "Weather",
+          "type": "text",
+          "color": "red",
+          "x": 330,
+          "y": 344,
+          "w": 72,
+          "h": 32,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 70", "size": "FONT_CLOCK // 2"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "bold", "size": 32, "align": "left"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "138-141"},
+          "note": "'{temp}°C', bold FONT_CLOCK // 2, red, anchor \"lm\" at row_y = 360, 16px (gap) after the icon."
+        },
+        {
+          "id": "day_weather_condition",
+          "label": "Condition text",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 418,
+          "y": 349,
+          "w": 120,
+          "h": 22,
+          "expr": {"x": "SCREEN_WIDTH // 2 + 18", "size": "FONT_SECTION"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "120-143"},
+          "note": "Readable condition ('partlycloudy' -> 'Partly Cloudy'), FONT_SECTION, anchor \"lm\" at row_y, 16px after the temperature."
+        },
+        {
+          "id": "day_humidity",
+          "label": "Humidity",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 216,
+          "y": 403,
+          "w": 154,
+          "h": 24,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 184", "size": "FONT_SECTION"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "145-171"},
+          "note": "Second row at row_y + 55 = 415 (literal): MDI.WATER_PERCENT (22) + 'Humidity {n}%'. The row's segments are centred as one group, 24px apart, so x depends on the text widths."
+        },
+        {
+          "id": "day_aqi",
+          "label": "Air quality",
+          "group": "Weather",
+          "type": "text",
+          "color": "black",
+          "x": 394,
+          "y": 403,
+          "w": 190,
+          "h": 24,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 6", "size": "FONT_SECTION"},
+          "literal": ["y"],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "left"},
+          "source": {"func": "display_daytime_screen()", "file": "app/render/daytime_screen.py", "lines": "150-171"},
+          "note": "MDI.LEAF (22) + 'AQI {n} ({category})' ('PSI {n}' on the NEA fallback). Each segment is dropped when its value is missing; the whole weather area is skipped when weather is unavailable."
+        }
+      ]
+    },
+    {
+      "id": "sleep",
+      "label": "Sleep screen",
+      "kind": "elements",
+      "subtitle": "display_sleep_screen(), app/render/sleep_screen.py",
+      "groups": ["Sleep"],
+      "elements": [
+        {
+          "id": "sleep_icon",
+          "label": "Moon icon",
+          "group": "Sleep",
+          "type": "icon",
+          "color": "black",
+          "x": 360,
+          "y": 160,
+          "w": 80,
+          "h": 80,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 40", "y": "SCREEN_HEIGHT // 2 - 40 - 40"},
+          "literal": ["w", "h", "size"],
+          "approx": [],
+          "font": {"key": "icon", "size": 80, "align": "center"},
+          "source": {"func": "display_sleep_screen()", "file": "app/render/sleep_screen.py", "lines": "198-201"},
+          "note": "MDI.WEATHER_NIGHT, size 80 (literal), centred (anchor \"mm\") at (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 - 40)."
+        },
+        {
+          "id": "next_wake_text",
+          "label": "'Next wake: HH:MM'",
+          "group": "Sleep",
+          "type": "text",
+          "color": "red",
+          "x": 310,
+          "y": 287,
+          "w": 180,
+          "h": 26,
+          "expr": {"x": "SCREEN_WIDTH // 2 - 90", "y": "SCREEN_HEIGHT // 2 + 60 - 13", "size": "FONT_SECTION"},
+          "literal": [],
+          "approx": ["w", "h"],
+          "font": {"key": "regular", "size": 20, "align": "center"},
+          "source": {"func": "display_sleep_screen()", "file": "app/render/sleep_screen.py", "lines": "203-210"},
+          "note": "Centred at (SCREEN_WIDTH // 2, SCREEN_HEIGHT // 2 + 60), FONT_SECTION, red; only drawn when a next wake time is known (scheduler.get_next_wake_time())."
+        }
+      ]
+    },
+    {
+      "id": "ha",
+      "label": "HA dashboard",
+      "kind": "image",
+      "subtitle": "display_ha_screen(), app/render/ha_screen.py",
+      "elements": [
+      ]
+    }
+  ]
+}
+</script>
+
 <script>
 /* ---------------------------------------------------------------------
-   Layout model — mirrors display_combined_view()'s draw order and
-   coordinates as of the version reviewed. As of the v14 rewrite's Phase 1
-   module split, that function (and the section draw functions it calls)
-   live in app/render/bus_train.py, not app/main.py — see each element's
-   source.file below. Layout math is anchored to the SCREEN_WIDTH/
-   SCREEN_HEIGHT constants (app/config.py lines 61-62) rather than a
-   runtime-queried panel size — see design.md for why.
-   Coordinates below are the literal x/y/w/h values (or first-iteration
-   values for repeating elements) pulled from the source.
+   The layout model is the JSON block above (id="layout-data"), parsed
+   once at load. It mirrors each screen's draw calls in app/render/*.py;
+   see screen_layout.md for the same coordinates as tables.
 --------------------------------------------------------------------- */
+const LAYOUT = JSON.parse(document.getElementById("layout-data").textContent);
+
 const FONTS = {
   regular: { key: "regular", family: "Atkinson Hyperlegible Next", style: "Regular", file: "AtkinsonHyperlegibleNext-Regular.otf" },
   bold: { key: "bold", family: "Atkinson Hyperlegible Next", style: "Bold", file: "AtkinsonHyperlegibleNext-Bold.otf" },
   icon: { key: "icon", family: "Material Design Icons", style: "Icon glyph", file: "materialdesignicons-webfont.ttf" },
 };
 
+// Sample content for the simulated preview — the same fake data
+// tools/preview_render.py renders, plus two extra bus services so the
+// fourth row and the "+N more" line have something to show.
 const SIM = {
   timestamp: { time: "14:32", date: "01 Jul 2026" },
-  headerA: "Bus Stop 83139",
+  headerA: "Bus Stop",
   journey: "Raffles Place",
   buses: [
-    { number: "12", times: "3 | 15 | 28", loadLabel: "Seats avail", loadFrac: 0.15 },
-    { number: "45", times: "7 | 22", loadLabel: "Std avail", loadFrac: 0.55 },
-    { number: "858", times: "Arr | 18 | 35", loadLabel: "Ltd standing", loadFrac: 0.9 },
+    { number: "12", times: "3 | 15 | 28", load: "Seats", loadIcon: "seat-passenger", loadFrac: 0.1 },
+    { number: "45", times: "7 | 22", load: "Standing", loadIcon: "human-male", loadFrac: 0.5 },
+    { number: "858", times: "Arr | 18 | 35", load: "Limited", loadIcon: "minus-circle-outline", loadFrac: 0.9 },
+    { number: "961", times: "4 | 12", load: "Seats", loadIcon: "seat-passenger", loadFrac: 0.1 },
   ],
+  hiddenBuses: ["970"],
+  journeyTime: "22min (arrive ~14:54)",
   train: {
     line: "North-South Line",
     direction: "Towards Jurong East",
-    stations: "Affected: Orchard, Somerset, Dhoby Ghaut",
+    stations: "Orchard, Somerset, Dhoby Ghaut",
     alert: "Free bridging buses available at affected stations.",
   },
-  weather: { temp: 29, condition: "Partly Cloudy", humidity: 68 },
+  weather: { temp: 29, condition: "Partlycloudy", conditionReadable: "Partly Cloudy", humidity: 68, aqi: 57, aqiLabel: "AQI", aqiCategory: "Moderate" },
   bootTime: "07:00 on 01 Jul 2026",
+  bootChecks: [["Network", true], ["Internet", true], ["LTA API", true], ["Home Assistant", false]],
+  clock: "Quarter to twelve",
+  date: "Thursday 2 July",
+  nextWake: "06:30",
 };
 
-const SIM_ICONS = {
-  bus_marker_icon: "bus-marker",
-  boot_icon: "bus-marker",
-  mqtt_icon: "home-automation",
-  train_header_icon: "subway",
-  weather_icon: "weather-partly-cloudy",
-};
-
-// Bus row companions (times / load bar / load text) are drawn at fixed
-// offsets from the bus-box's own x in main.py — not independently
-// positioned. Offsets below are those literal deltas (e.g. times text at
-// x=200 when the box is at x=20 -> +180), kept relative to the box so the
-// simulated row moves as a unit when the box is dragged in this tool.
-const BUS_ROW_OFFSET = { times: 180, loadIcon: 175, loadText: 193, bar1: 130, bar2: 150 };
+const RED = "#a32d2d";
 
 let simMode = true;
 let simDisruption = false;
@@ -584,308 +1618,159 @@ function toggleDisruption() {
 function fontCss(font, color, sizeOverride) {
   const weight = font && font.key === "bold" ? 700 : 400;
   const size = sizeOverride || (font ? font.size : 14);
-  return `font-weight:${weight}; font-size:${size}px; color:${color};`;
+  return `font-weight:${weight}; font-size:${size}px; color:${color}; white-space:nowrap;`;
 }
+
+// MDI v7.4.47 codepoints, the same ones app/render/common.py's MDI class uses.
+const MDI_CODEPOINTS = {
+  "bus-marker": 0xF1212, "home-automation": 0xF07D0, "map-marker-distance": 0xF08F0,
+  "subway": 0xF06AC, "weather-partly-cloudy": 0xF0595, "weather-night": 0xF0594,
+  "seat-passenger": 0xF0E2F, "human-male": 0xF0649, "minus-circle-outline": 0xF0376,
+  "check-circle": 0xF05E0, "alert-circle": 0xF0027, "alert": 0xF0026,
+  "water-percent": 0xF058E, "leaf": 0xF032A, "timer": 0xF13B3,
+};
 
 function iconHtml(name, sizePx, color) {
-  return `<i class="mdi mdi-${name}" style="font-size:${sizePx}px; color:${color}; line-height:1;" aria-hidden="true"></i>`;
+  const glyph = String.fromCodePoint(MDI_CODEPOINTS[name]);
+  return `<i class="sim-icon" style="font-size:${sizePx}px; color:${color};" aria-hidden="true">${glyph}</i>`;
 }
 
+function iconText(icon, iconSize, iconColor, text, font, textColor, gap) {
+  return `<div style="display:flex; align-items:center; gap:${gap || 5}px;">
+    ${iconHtml(icon, iconSize, iconColor)}<span style="${fontCss(font, textColor)}">${text}</span></div>`;
+}
+
+const ICON_FOR = {
+  bus_marker_icon: "bus-marker", boot_icon: "bus-marker", mqtt_icon: "home-automation",
+  journey_header_icon: "map-marker-distance", train_header_icon: "subway",
+  weather_icon: "weather-partly-cloudy", day_weather_icon: "weather-partly-cloudy",
+  sleep_icon: "weather-night",
+};
+
 function renderSimBody(el) {
+  const ink = el.color === "red" ? RED : "#111";
+  const busRow = el.id.match(/^bus_(box|times|load_bar|load)_(\d)$/);
+  if (busRow) {
+    const bus = SIM.buses[parseInt(busRow[2]) - 1];
+    if (!bus) return "";
+    switch (busRow[1]) {
+      case "box":
+        // Number at x=50 (30px into the box), 5px above the box's centre.
+        return `<div style="width:100%; height:100%; display:flex; align-items:center; padding:0 0 10px 30px; ${fontCss(el.font, "#fff")}">${bus.number}</div>`;
+      case "times":
+        return `<div style="${fontCss(el.font, "#111")}">${bus.times}</div>`;
+      case "load":
+        return iconText(bus.loadIcon, el.font.size, RED, bus.load, el.font, RED, 2);
+      case "load_bar": {
+        const fill = Math.round(el.h * bus.loadFrac);
+        return `<div style="width:100%; height:100%; background:#fff; position:relative;">
+          <div style="position:absolute; left:0; right:0; bottom:0; height:${fill}px; background:${RED};"></div></div>`;
+      }
+    }
+  }
+  const check = el.id.match(/^boot_check_(\d)$/);
+  if (check) {
+    const [label, ok] = SIM.bootChecks[parseInt(check[1]) - 1];
+    return iconText(ok ? "check-circle" : "alert-circle", 24, "#111", label, el.font, "#111", 11);
+  }
+  if (ICON_FOR[el.id]) return iconHtml(ICON_FOR[el.id], el.font.size, ink);
+
   switch (el.id) {
-    case "bus_marker_icon":
-    case "boot_icon":
-      return iconHtml(SIM_ICONS[el.id], el.font.size, "#000");
-    case "boot_title":
-      return `<div style="${fontCss(el.font, "#111")}">System Starting...</div>`;
-    case "boot_time_text":
-      return `<div style="${fontCss(el.font, "#a32d2d")}">Booted: ${SIM.bootTime}</div>`;
-    case "mqtt_icon":
-      return iconHtml(SIM_ICONS.mqtt_icon, el.font.size, "#a32d2d");
     case "timestamp":
       return `<div style="width:100%; text-align:right;">
-        <div style="${fontCss(el.font, "#a32d2d")}">Updated: ${SIM.timestamp.time}</div>
-        <div style="${fontCss(el.font, "#a32d2d", Math.round(el.font.size * 0.67))}">${SIM.timestamp.date}</div>
+        <div style="${fontCss(el.font, RED)}">Updated: ${SIM.timestamp.time}</div>
+        <div style="${fontCss(el.font, RED, 12)}">${SIM.timestamp.date}</div>
       </div>`;
     case "header_a_text":
-      return `<div style="${fontCss(el.font, "#a32d2d")}">${SIM.headerA}</div>`;
-    case "journey_header":
-      return `<div style="display:flex; align-items:center; gap:6px;">
-        ${iconHtml("map-marker-distance", 20, "#a32d2d")}
-        <span style="${fontCss(el.font, "#111")}">Journeys to: ${SIM.journey}</span>
-      </div>`;
-    case "bus_box_1": case "bus_box_2": case "bus_box_3": {
-      const idx = { bus_box_1: 0, bus_box_2: 1, bus_box_3: 2 }[el.id];
-      const bus = SIM.buses[idx];
-      return `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; ${fontCss(el.font, "#fff")}">${bus.number}</div>`;
-    }
-    case "train_header_icon":
-      return iconHtml(SIM_ICONS.train_header_icon, el.font.size, "#000");
+      return `<div style="${fontCss(el.font, RED)}">${SIM.headerA}</div>`;
+    case "journey_header_text":
+      return `<div style="${fontCss(el.font, "#111")}">Journeys to: ${SIM.journey}</div>`;
+    case "journey_time_1":
+      return iconText("timer", 18, RED, SIM.journeyTime, el.font, "#111", 5);
+    case "bus_more":
+      return `<div style="${fontCss(el.font, "#111")}">+${SIM.hiddenBuses.length} more: ${SIM.hiddenBuses.join(", ")}</div>`;
     case "train_header_text":
-      return `<div style="${fontCss(el.font, "#a32d2d")}">Train Status</div>`;
-    case "train_body":
+      return `<div style="${fontCss(el.font, RED)}">Train Status</div>`;
+    case "train_status_icon":
+      return simDisruption ? iconHtml("alert-circle", 20, RED) : iconHtml("check-circle", 24, RED);
+    case "train_status_text":
       if (!simDisruption) {
-        return `<div style="display:flex; gap:8px;">
-          ${iconHtml("check-circle-outline", 24, "#a32d2d")}
-          <div style="${fontCss(el.font, "#111")} line-height:1.5;">All trains running<br>smoothly today!<br>No disruptions<br>expected.</div>
-        </div>`;
+        return `<div style="${fontCss(el.font, "#111")} line-height:1.5; align-self:flex-start;">All trains running<br>smoothly today!<br>No disruptions<br>expected.</div>`;
       }
-      return `<div style="${fontCss(el.font, "#111", 16)} line-height:1.7;">
-        <div style="display:flex; align-items:center; gap:6px;">${iconHtml("alert-circle-outline", 20, "#a32d2d")}<span style="color:#a32d2d; font-weight:700;">Line: ${SIM.train.line}</span></div>
+      return `<div style="${fontCss(el.font, "#111")} line-height:1.55; align-self:flex-start; margin-left:-5px;">
+        <div style="color:${RED};">Line: ${SIM.train.line}</div>
         <div>Dir: ${SIM.train.direction}</div>
-        <div>${SIM.train.stations}</div>
-        <div style="margin-top:6px; display:flex; align-items:center; gap:6px;">${iconHtml("alert", 16, "#a32d2d")}<span style="color:#a32d2d; font-weight:700;">Alert:</span></div>
-        <div style="font-size:14px;">${SIM.train.alert}</div>
+        <div style="font-size:16px;">${SIM.train.stations}</div>
+        <div style="margin-top:8px; border-top:1px solid ${RED}; padding-top:6px; color:${RED}; font-size:16px;">${iconHtml("alert", 16, RED)} Alert:</div>
+        <div style="font-size:14px; white-space:normal;">${SIM.train.alert}</div>
       </div>`;
     case "weather_header":
       return `<div style="${fontCss(el.font, "#111")}">Weather</div>`;
-    case "weather_icon":
-      return iconHtml(SIM_ICONS.weather_icon, el.font.size, "#000");
     case "weather_temp":
-      return `<div style="${fontCss(el.font, "#a32d2d")}">${SIM.weather.temp}°C</div>`;
+      return `<div style="${fontCss(el.font, RED)}">${SIM.weather.temp}°C</div>`;
     case "weather_condition":
       return `<div style="${fontCss(el.font, "#111")}">${SIM.weather.condition}</div>`;
     case "weather_humidity":
-      return `<div style="display:flex; align-items:center; gap:4px;">
-        ${iconHtml("water-percent", 18, "#a32d2d")}
-        <span style="${fontCss(el.font, "#a32d2d")}">${SIM.weather.humidity}%</span>
-      </div>`;
+      return iconText("water-percent", 18, RED, `${SIM.weather.humidity}%`, el.font, RED, 5);
+    case "weather_aqi":
+      return iconText("leaf", 18, "#111", `${SIM.weather.aqiLabel} ${SIM.weather.aqi}`, el.font, "#111", 5);
+    case "boot_title":
+      return `<div style="${fontCss(el.font, "#111")}">System Starting...</div>`;
+    case "boot_time_text":
+      return `<div style="${fontCss(el.font, RED)}">Booted: ${SIM.bootTime}</div>`;
+    case "clock_text":
+      return `<div style="${fontCss(el.font, "#111")}">${SIM.clock}</div>`;
+    case "date_text":
+      return `<div style="${fontCss(el.font, "#111")}">${SIM.date}</div>`;
+    case "day_weather_temp":
+      return `<div style="${fontCss(el.font, RED)}">${SIM.weather.temp}°C</div>`;
+    case "day_weather_condition":
+      return `<div style="${fontCss(el.font, "#111")}">${SIM.weather.conditionReadable}</div>`;
+    case "day_humidity":
+      return iconText("water-percent", 22, "#111", `Humidity ${SIM.weather.humidity}%`, el.font, "#111", 5);
+    case "day_aqi":
+      return iconText("leaf", 22, "#111", `${SIM.weather.aqiLabel} ${SIM.weather.aqi} (${SIM.weather.aqiCategory})`, el.font, "#111", 5);
+    case "next_wake_text":
+      return `<div style="${fontCss(el.font, RED)}">Next wake: ${SIM.nextWake}</div>`;
     default:
       return "";
   }
 }
 
-function appendBusRowCompanions(canvas, el) {
-  const idx = { bus_box_1: 0, bus_box_2: 1, bus_box_3: 2 }[el.id];
-  if (idx === undefined || !el.visible) return;
-  const bus = SIM.buses[idx];
-
-  if (layerMode === "both" || layerMode === "black") {
-    const times = document.createElement("div");
-    times.className = "sim-companion";
-    times.style.left = (el.x + BUS_ROW_OFFSET.times) + "px";
-    times.style.top = (el.y + el.h / 2 - 15) + "px";
-    times.style.fontWeight = "400";
-    times.style.fontSize = "26px";
-    times.style.color = "#111";
-    times.textContent = bus.times;
-    canvas.appendChild(times);
-  }
-
-  if (layerMode === "both" || layerMode === "red") {
-    const loadInfo = document.createElement("div");
-    loadInfo.className = "sim-companion";
-    loadInfo.style.left = (el.x + BUS_ROW_OFFSET.loadIcon) + "px";
-    loadInfo.style.top = (el.y + 4) + "px";
-    loadInfo.style.display = "flex";
-    loadInfo.style.alignItems = "center";
-    loadInfo.style.gap = "3px";
-    loadInfo.innerHTML = `${iconHtml("account-multiple", 13, "#a32d2d")}<span style="font-size:11px; color:#a32d2d;">${bus.loadLabel}</span>`;
-    canvas.appendChild(loadInfo);
-
-    const trackH = el.h - 10;
-    const track = document.createElement("div");
-    track.className = "sim-companion";
-    track.style.left = (el.x + BUS_ROW_OFFSET.bar1) + "px";
-    track.style.top = (el.y + 5) + "px";
-    track.style.width = (BUS_ROW_OFFSET.bar2 - BUS_ROW_OFFSET.bar1) + "px";
-    track.style.height = trackH + "px";
-    track.style.background = "#fff";
-    track.style.border = "1px solid #ccc";
-    canvas.appendChild(track);
-
-    const fillH = Math.round(trackH * bus.loadFrac);
-    const fill = document.createElement("div");
-    fill.className = "sim-companion";
-    fill.style.left = (el.x + BUS_ROW_OFFSET.bar1) + "px";
-    fill.style.top = (el.y + 5 + (trackH - fillH)) + "px";
-    fill.style.width = (BUS_ROW_OFFSET.bar2 - BUS_ROW_OFFSET.bar1) + "px";
-    fill.style.height = fillH + "px";
-    fill.style.background = "#a32d2d";
-    canvas.appendChild(fill);
-  }
-}
-
-const DEFAULT_ELEMENTS = [
-  { id: "bus_marker_icon", label: "Bus marker icon (header)", group: "Header",
-    x: 15, y: 5, w: 50, h: 50, color: "black", type: "icon",
-    note: "MDI.BUS_MARKER, size HEADER_ICON_SIZE (50) at (HEADER_ICON_X, HEADER_ICON_Y). render/bus_train.py line 243.",
-    source: { func: "display_combined_view()", file: "app/render/bus_train.py", lines: "243" },
-    font: { ...FONTS.icon, size: 50, align: "left" } },
-
-  { id: "timestamp", label: "Timestamp (Updated + date)", group: "Header",
-    x: 620, y: 10, w: 170, h: 44, color: "red", type: "text",
-    note: "Right-aligned to SCREEN_WIDTH - TEXT_RIGHT_MARGIN (15). 'Updated: HH:MM' at FONT_TIMESTAMP (18) + date at FONT_SMALL (12). draw_timestamp() reads the module-level SCREEN_WIDTH constant directly (no epd_width param). render/bus_train.py lines 16-39.",
-    source: { func: "draw_timestamp()", file: "app/render/bus_train.py", lines: "16-39" },
-    font: { ...FONTS.regular, size: 18, align: "right" },
-    fillNote: "Two lines share this box: time string at size 18 (y), date string directly below at size 12 (y+22). Both right-aligned by measuring text width and offsetting from SCREEN_WIDTH - TEXT_RIGHT_MARGIN." },
-
-  { id: "mqtt_icon", label: "Home automation / MQTT icon", group: "Footer",
-    x: 730, y: 410, w: 50, h: 50, color: "red", type: "icon",
-    note: "Only drawn if mqtt_connected. (SCREEN_WIDTH-70, SCREEN_HEIGHT-70), size HEADER_ICON_SIZE. render/bus_train.py line 247.",
-    source: { func: "display_combined_view()", file: "app/render/bus_train.py", lines: "247" },
-    font: { ...FONTS.icon, size: 50, align: "left" },
-    fillNote: "Conditionally rendered — only appears when mqtt_connected is true. Not drawn at all otherwise." },
-
-  { id: "center_divider", label: "Center vertical divider", group: "Structure",
-    x: 399, y: 60, w: 2, h: 410, color: "red", type: "line",
-    note: "x=COLUMN_OFFSET (int(SCREEN_WIDTH * COLUMN_WIDTH_RATIO), computed once at config.py module load), y COLUMN_DIVIDER_TOP_Y (60) to SCREEN_HEIGHT - SCREEN_MARGIN, width DIVIDER_WIDTH (2). render/bus_train.py lines 249-250.",
-    source: { func: "display_combined_view()", file: "app/render/bus_train.py", lines: "249-250" },
-    font: null },
-
-  { id: "header_a_text", label: "Left header text (HEADER_A)", group: "Header",
-    x: 80, y: 18, w: 220, h: 32, color: "red", type: "text",
-    note: "Text from HEADER_A env var (default 'Bus Stop'), bold FONT_HEADER (28) at y=HEADER_TEXT_Y (18). render/bus_train.py line 253.",
-    source: { func: "display_combined_view()", file: "app/render/bus_train.py", lines: "253" },
-    font: { ...FONTS.bold, size: 28, align: "left" } },
-
-  { id: "header_a_divider", label: "Left header divider line", group: "Structure",
-    x: 10, y: 55, w: 380, h: 1, color: "red", type: "line",
-    note: "(SCREEN_MARGIN, HEADER_DIVIDER_Y) to (COLUMN_OFFSET - SCREEN_MARGIN, HEADER_DIVIDER_Y). render/bus_train.py line 254.",
-    source: { func: "display_combined_view()", file: "app/render/bus_train.py", lines: "254" },
-    font: null },
-
-  { id: "journey_header", label: "Journey destination header (optional)", group: "Bus column",
-    x: 25, y: 70, w: 380, h: 28, color: "black", type: "text",
-    note: "Only if SHOW_JOURNEY_TIME. Icon + 'Journeys to: {dest}' + divider (ends at COLUMN_OFFSET, not a hardcoded value). draw_bus_section(), render/bus_train.py lines 54-59.",
-    source: { func: "draw_bus_section()", file: "app/render/bus_train.py", lines: "54-59" },
-    font: { ...FONTS.regular, size: 16, align: "left" },
-    fillNote: "Compound: MDI.MAP_MARKER_DISTANCE icon (red, size 20) at x=JOURNEY_ICON_X (25), text 'Journeys to: {dest}' (black, FONT_MEDIUM=16) at x=50, then a 1px black divider line underneath ending at COLUMN_OFFSET. Only shows when SHOW_JOURNEY_TIME is enabled." },
-
-  { id: "bus_box_1", label: "Bus box #1 (number + times + load)", group: "Bus column",
-    x: 20, y: 80, w: 160, h: 60, color: "black", type: "rect",
-    note: "Filled black rect at BUS_SECTION_X (20), bus number in white BUS_NUMBER_FONT_SIZE (32) bold. Arrival times text at BUS_TIMES_X (200). Load bar at BUS_LOAD_BAR_X1-X2 (150-170). y_start=BUS_BOX_Y_OFFSET (70), box_top=y+BUS_BOX_TOP_GAP. draw_bus_section(), render/bus_train.py lines 41-130.",
-    source: { func: "draw_bus_section()", file: "app/render/bus_train.py", lines: "41-130" },
-    font: { ...FONTS.bold, size: 32, align: "left" },
-    fillNote: "Compound element: solid black rect (BUS_BOX_WIDTH x BUS_BOX_HEIGHT = 160x60) with the bus number punched out in white (fill=255) using Bold 32. Outside the rect: arrival-times text at BUS_TIMES_X in Regular 32 black (font param, defaults to get_font(BUS_NUMBER_FONT_SIZE)). Load-bar icon+text in Regular 16 red at BUS_LOAD_ICON_X/BUS_LOAD_TEXT_X (195/213). Load bar itself is a BUS_LOAD_BAR_X1-X2 wide rect, white background with a red fill-from-bottom indicator." },
-
-  { id: "bus_box_2", label: "Bus box #2", group: "Bus column",
-    x: 20, y: 185, w: 160, h: 60, color: "black", type: "rect",
-    note: "Repeats every BUS_BOX_Y_SPACING=105px below box #1 (y = 70 + 105 + 10 = 185).",
-    source: { func: "draw_bus_section()", file: "app/render/bus_train.py", lines: "41-130 (loop iteration 2)" },
-    font: { ...FONTS.bold, size: 32, align: "left" },
-    fillNote: "Same composition as bus box #1 — one iteration of the per-service loop, offset by BUS_BOX_Y_SPACING (105px)." },
-
-  { id: "bus_box_3", label: "Bus box #3", group: "Bus column",
-    x: 20, y: 290, w: 160, h: 60, color: "black", type: "rect",
-    note: "y = 70 + 210 + 10 = 290. Add more copies in code if BUS_STOP has more services configured.",
-    source: { func: "draw_bus_section()", file: "app/render/bus_train.py", lines: "41-130 (loop iteration 3)" },
-    font: { ...FONTS.bold, size: 32, align: "left" },
-    fillNote: "Same composition as bus box #1 — one iteration of the per-service loop, offset by 2x BUS_BOX_Y_SPACING (210px)." },
-
-  { id: "train_header_icon", label: "Train section icon", group: "Train column",
-    x: 395, y: 8, w: 40, h: 40, color: "black", type: "icon",
-    note: "MDI.SUBWAY at (train_x-5, 8), size 40. train_x = COLUMN_OFFSET + TRAIN_COLUMN_INDENT (20) = 420. render/bus_train.py line 173.",
-    source: { func: "draw_train_section()", file: "app/render/bus_train.py", lines: "173" },
-    font: { ...FONTS.icon, size: 40, align: "left" } },
-
-  { id: "train_header_text", label: "'Train Status' header", group: "Train column",
-    x: 465, y: 18, w: 220, h: 32, color: "red", type: "text",
-    note: "(train_x+45, HEADER_TEXT_Y), bold FONT_HEADER (28). render/bus_train.py line 175.",
-    source: { func: "draw_train_section()", file: "app/render/bus_train.py", lines: "175" },
-    font: { ...FONTS.bold, size: 28, align: "left" } },
-
-  { id: "train_header_divider", label: "Train header divider line", group: "Structure",
-    x: 420, y: 55, w: 370, h: 1, color: "red", type: "line",
-    note: "(train_x, HEADER_DIVIDER_Y) to (SCREEN_WIDTH - SCREEN_MARGIN, HEADER_DIVIDER_Y). draw_train_section() reads SCREEN_WIDTH/SCREEN_HEIGHT directly (no epd_width/epd_height params). render/bus_train.py line 176.",
-    source: { func: "draw_train_section()", file: "app/render/bus_train.py", lines: "176" },
-    font: null },
-
-  { id: "train_body", label: "Train status body (icon + 4 lines / disruption list)", group: "Train column",
-    x: 420, y: 70, w: 370, h: 190, color: "black", type: "text",
-    note: "No-disruption case: check-circle + 4 text lines (TRAIN_LINE_SPACING=32 / TRAIN_LINE_SPACING_SMALL=28 apart). Disruption case: loops Line/Dir/Stations/Alert per disruption, stops once y_offset exceeds SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT (340) — fixed from an earlier bug where this compared against the panel's width instead of its height and never actually triggered. draw_train_section(), render/bus_train.py lines 178-230.",
-    source: { func: "draw_train_section()", file: "app/render/bus_train.py", lines: "178-230" },
-    font: { ...FONTS.regular, size: 20, align: "left" },
-    fillNote: "Two possible renders: (1) no disruptions — a red check-circle icon (24) plus 4 lines of black Regular 20 text; (2) disruptions — repeating red alert-circle icon + red 'Line: {Line}' (Regular 20) + black 'Dir: {Direction}' (Regular 20) + black wrapped station list (Regular 16) + optional 'Alert:' content in Regular 14/16. Layout is dynamic, not fixed — the box shown here is only an approximate footprint, truncated to stay above the weather section." },
-
-  { id: "weather_divider", label: "Weather section divider line", group: "Weather",
-    x: 420, y: 340, w: 370, h: 1, color: "red", type: "line",
-    note: "weather_y = SCREEN_HEIGHT - WEATHER_SECTION_HEIGHT (140) = 340. (x_start, weather_y) to (SCREEN_WIDTH - SCREEN_MARGIN, weather_y). draw_weather_section_right() reads SCREEN_WIDTH/SCREEN_HEIGHT directly (no epd_width/epd_height params). render/bus_train.py line 141.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "141" },
-    font: null },
-
-  { id: "weather_header", label: "'Weather' header", group: "Weather",
-    x: 420, y: 355, w: 100, h: 26, color: "black", type: "text",
-    note: "(x_start, weather_y + WEATHER_POST_DIVIDER_GAP), bold FONT_SECTION (20). render/bus_train.py lines 145-147.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "145-147" },
-    font: { ...FONTS.bold, size: 20, align: "left" } },
-
-  { id: "weather_icon", label: "Weather condition icon", group: "Weather",
-    x: 420, y: 383, w: 35, h: 35, color: "black", type: "icon",
-    note: "weather_y += WEATHER_POST_DIVIDER_GAP + WEATHER_HEADER_GAP (15+28) internally -> y=383. draw_mdi_icon size 35. render/bus_train.py line 151.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "151" },
-    font: { ...FONTS.icon, size: 35, align: "left" } },
-
-  { id: "weather_temp", label: "Temperature text", group: "Weather",
-    x: 465, y: 388, w: 90, h: 30, color: "red", type: "text",
-    note: "(x_start+45, weather_y+5), '{temp}°C', FONT_LARGE (24). render/bus_train.py line 156.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "156" },
-    font: { ...FONTS.regular, size: 24, align: "left" } },
-
-  { id: "weather_condition", label: "Condition text", group: "Weather",
-    x: 420, y: 423, w: 150, h: 22, color: "black", type: "text",
-    note: "(x_start, weather_y+40), condition[:15], FONT_MEDIUM (16). render/bus_train.py line 160.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "160" },
-    font: { ...FONTS.regular, size: 16, align: "left" } },
-
-  { id: "weather_humidity", label: "Humidity icon + text", group: "Weather",
-    x: 420, y: 448, w: 90, h: 22, color: "red", type: "text",
-    note: "(x_start, weather_y+65) icon + (x_start+23, weather_y+65) text, BOTTOM_FONT_SIZE (14). render/bus_train.py lines 165-166.",
-    source: { func: "draw_weather_section_right()", file: "app/render/bus_train.py", lines: "165-166" },
-    font: { ...FONTS.regular, size: 14, align: "left" },
-    fillNote: "MDI.WATER_PERCENT icon (red, size 18) followed immediately by '{humidity}%' text (red, Regular 14) 23px to the right." },
-];
-
 /* ---------------------------------------------------------------------
-   Boot screen — shown once at process startup (inline in main(), not a
-   separate function — app/main.py lines ~108-118), unless
-   DEBUG_SKIP_TIME_CHECK is set (in which case the debug screen shows
-   instead — not modeled here). Uses the same header icon position as the
-   regular display.
+   Screen registry, built from LAYOUT. "elements" screens are modeled
+   with draggable/resizable boxes; "image" screens (the HA dashboard) have
+   no coordinates to edit — display_ha_screen() pushes an externally-
+   fetched image straight to the black buffer, so the previewer instead
+   lets you upload a sample image and see it grayscale-converted the way
+   the real pipeline would render it.
 --------------------------------------------------------------------- */
-const BOOT_ELEMENTS = [
-  { id: "boot_icon", label: "Bus marker icon", group: "Boot screen",
-    x: 15, y: 5, w: 50, h: 50, color: "black", type: "icon",
-    note: "MDI.BUS_MARKER at (HEADER_ICON_X, HEADER_ICON_Y), size HEADER_ICON_SIZE (50). Same position as the regular display's header icon. app/main.py line 113.",
-    source: { func: "main()", file: "app/main.py", lines: "113" },
-    font: { ...FONTS.icon, size: 50, align: "left" } },
+const SCREENS = {};
+LAYOUT.screens.forEach(s => { SCREENS[s.id] = s; });
+const FIRST_SCREEN = LAYOUT.screens[0].id;
 
-  { id: "boot_title", label: "'System Starting...' text", group: "Boot screen",
-    x: 85, y: 18, w: 260, h: 30, color: "black", type: "text",
-    note: "(85, HEADER_TEXT_Y), bold FONT_LARGE (24). app/main.py line 115.",
-    source: { func: "main()", file: "app/main.py", lines: "115" },
-    font: { ...FONTS.bold, size: 24, align: "left" } },
-
-  { id: "boot_time_text", label: "'Booted: {time}' text", group: "Boot screen",
-    x: 300, y: 240, w: 220, h: 26, color: "red", type: "text",
-    note: "(COLUMN_OFFSET-100, SCREEN_HEIGHT//2) = (300, 240), Regular FONT_TIMESTAMP (18). Format: '%H:%M on %d %b %Y'. app/main.py lines 116-117.",
-    source: { func: "main()", file: "app/main.py", lines: "116-117" },
-    font: { ...FONTS.regular, size: 18, align: "left" } },
-];
-
-/* ---------------------------------------------------------------------
-   Screen registry. "elements" screens are modeled with draggable/
-   resizable boxes like the regular display; "image" screens (sleep
-   screen) have no coordinates to edit — display_sleep_screen() pushes
-   an externally-fetched image straight to the black buffer, so the
-   previewer instead lets you upload a sample image and see it
-   grayscale-converted the way the real pipeline would render it.
---------------------------------------------------------------------- */
-const SCREENS = {
-  regular: { label: "Regular display", kind: "elements", elements: DEFAULT_ELEMENTS },
-  boot: { label: "Boot screen", kind: "elements", elements: BOOT_ELEMENTS },
-  sleep: { label: "Sleep screen", kind: "image", elements: [] },
-};
-
-const GROUP_ORDER = ["Header", "Structure", "Bus column", "Train column", "Weather", "Footer", "Boot screen"];
-
-let activeScreen = "regular";
+let activeScreen = FIRST_SCREEN;
 let screenElements = {};
 let elements = [];
 let selectedIds = [];
 let snapEnabled = true;
 let layerMode = "both";
-let sleepImageDataUrl = null;
+let haImageDataUrl = null;
+
+function buildTabs() {
+  const tabs = document.getElementById("screen-tabs");
+  LAYOUT.screens.forEach(s => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "screen-tab" + (s.id === activeScreen ? " active" : "");
+    b.dataset.screen = s.id;
+    b.setAttribute("role", "tab");
+    b.innerHTML = `${s.label} <span class="kind"></span>`;
+    b.querySelector(".kind").textContent = s.subtitle;
+    b.onclick = () => switchScreen(s.id);
+    tabs.appendChild(b);
+  });
+}
 
 function setLayerMode(mode) {
   layerMode = mode;
@@ -893,8 +1778,23 @@ function setLayerMode(mode) {
   buildCanvas();
 }
 
+// Fresh, editable copies of a screen's elements as the code draws them.
 function cloneDefaultsFor(screenId) {
-  return SCREENS[screenId].elements.map(e => ({ ...e, visible: true }));
+  return SCREENS[screenId].elements.map(e => ({
+    ...JSON.parse(JSON.stringify(e)),
+    font: e.font ? { ...FONTS[e.font.key], ...e.font } : null,
+    visible: !e.hidden,
+  }));
+}
+
+function defaultElement(id) {
+  return SCREENS[activeScreen].elements.find(e => e.id === id);
+}
+
+function groupOrder() {
+  const order = [...(SCREENS[activeScreen].groups || [])];
+  elements.forEach(e => { if (!order.includes(e.group)) order.push(e.group); });
+  return order;
 }
 
 function switchScreen(id) {
@@ -903,15 +1803,9 @@ function switchScreen(id) {
 
   activeScreen = id;
   document.querySelectorAll(".screen-tab").forEach(b => b.classList.toggle("active", b.dataset.screen === id));
+  applyScreenChrome();
 
-  const isElementsScreen = SCREENS[id].kind === "elements";
-  document.getElementById("elements-panel").style.display = isElementsScreen ? "block" : "none";
-  document.getElementById("sleep-panel").style.display = isElementsScreen ? "none" : "block";
-  document.getElementById("canvas").classList.toggle("image-mode", !isElementsScreen);
-  document.getElementById("snap-toggle-label").style.display = isElementsScreen ? "" : "none";
-  document.getElementById("disruption-toggle-label").style.display = id === "regular" ? "" : "none";
-
-  if (isElementsScreen) {
+  if (SCREENS[id].kind === "elements") {
     elements = screenElements[id] || (screenElements[id] = cloneDefaultsFor(id));
   } else {
     elements = [];
@@ -922,6 +1816,24 @@ function switchScreen(id) {
   buildCanvas();
   buildList();
   updateInspector();
+}
+
+function applyScreenChrome() {
+  const isElementsScreen = SCREENS[activeScreen].kind === "elements";
+  document.getElementById("elements-panel").style.display = isElementsScreen ? "block" : "none";
+  document.getElementById("ha-panel").style.display = isElementsScreen ? "none" : "block";
+  document.getElementById("load-label").style.display = isElementsScreen ? "" : "none";
+  const canvas = document.getElementById("canvas");
+  canvas.classList.toggle("image-mode", !isElementsScreen);
+  if (isElementsScreen) {
+    canvas.classList.remove("has-image");
+    canvas.style.backgroundImage = "";
+    canvas.style.backgroundSize = "";
+    canvas.style.backgroundPosition = "";
+  }
+  document.getElementById("snap-toggle-label").style.display = isElementsScreen ? "" : "none";
+  document.getElementById("sim-toggle-label").style.display = isElementsScreen ? "" : "none";
+  document.getElementById("disruption-toggle-label").style.display = activeScreen === "bus_train" ? "" : "none";
 }
 
 function snap(v) {
@@ -939,11 +1851,10 @@ function buildCanvas() {
 
   // Stable sort: red elements first (painted behind), black elements after
   // (painted on top) — mirrors the physical display where the black layer
-  // sits over the red layer when both are shown together.
-  const renderOrder = [...elements].sort((a, b) => {
-    if (a.color === b.color) return 0;
-    return a.color === "red" ? -1 : 1;
-  });
+  // sits over the red layer when both are shown together. "onTop" elements
+  // (the bus load bars, whose slot is erased out of the black box) go last.
+  const rank = el => (el.onTop ? 2 : el.color === "red" ? 0 : 1);
+  const renderOrder = [...elements].sort((a, b) => rank(a) - rank(b));
   renderOrder.forEach(el => {
     const layerVisible = layerMode === "both" || el.color === layerMode;
     const div = document.createElement("div");
@@ -951,8 +1862,8 @@ function buildCanvas() {
     div.dataset.id = el.id;
     div.style.left = el.x + "px";
     div.style.top = el.y + "px";
-    div.style.width = Math.max(el.w, 4) + "px";
-    div.style.height = Math.max(el.h, 4) + "px";
+    div.style.width = Math.max(el.w, 1) + "px";
+    div.style.height = Math.max(el.h, 1) + "px";
 
     const tag = document.createElement("div");
     tag.className = "tag";
@@ -963,6 +1874,11 @@ function buildCanvas() {
       const body = document.createElement("div");
       body.className = `sim-body align-${(el.font && el.font.align) || "left"}`;
       body.innerHTML = renderSimBody(el);
+      // The disruption list grows past the all-clear footprint (down to
+      // the weather divider), so let it spill out of its box.
+      if (el.id === "train_status_text" && simDisruption) {
+        div.style.overflow = body.style.overflow = "visible";
+      }
       div.appendChild(body);
     }
 
@@ -974,10 +1890,6 @@ function buildCanvas() {
     handle.addEventListener("mousedown", (e) => { e.stopPropagation(); onElMouseDown(e, el, div, true); });
 
     canvas.appendChild(div);
-
-    if (simMode && el.type === "rect") {
-      appendBusRowCompanions(canvas, el);
-    }
   });
   refreshSelectionVisual();
 }
@@ -987,9 +1899,9 @@ function buildImageCanvas(canvas) {
   // screen — in "Red only" mode there is genuinely nothing to show.
   const showImage = layerMode !== "red";
 
-  if (showImage && sleepImageDataUrl) {
+  if (showImage && haImageDataUrl) {
     canvas.classList.add("has-image");
-    canvas.style.backgroundImage = `url(${sleepImageDataUrl})`;
+    canvas.style.backgroundImage = `url(${haImageDataUrl})`;
     canvas.style.backgroundSize = "cover";
     canvas.style.backgroundPosition = "center";
   } else {
@@ -1024,7 +1936,7 @@ function toGrayscaleDataUrl(img, callback) {
   callback(off.toDataURL());
 }
 
-document.getElementById("sleep-image-input").addEventListener("change", (e) => {
+document.getElementById("ha-image-input").addEventListener("change", (e) => {
   const file = e.target.files[0];
   if (!file) return;
   const reader = new FileReader();
@@ -1032,7 +1944,7 @@ document.getElementById("sleep-image-input").addEventListener("change", (e) => {
     const img = new Image();
     img.onload = () => {
       toGrayscaleDataUrl(img, (dataUrl) => {
-        sleepImageDataUrl = dataUrl;
+        haImageDataUrl = dataUrl;
         buildCanvas();
       });
     };
@@ -1042,21 +1954,20 @@ document.getElementById("sleep-image-input").addEventListener("change", (e) => {
   e.target.value = "";
 });
 
-function clearSleepImage() {
-  sleepImageDataUrl = null;
+function clearHaImage() {
+  haImageDataUrl = null;
   buildCanvas();
 }
 
 function buildList() {
   const list = document.getElementById("element-list");
   list.innerHTML = "";
-  GROUP_ORDER.forEach(group => {
+  groupOrder().forEach(group => {
     const groupEls = elements.filter(e => e.group === group);
     if (!groupEls.length) return;
     const header = document.createElement("li");
     header.style.cssText = "font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);cursor:default;margin-top:10px;padding:2px 8px;";
     header.textContent = group;
-    header.onmouseenter = null;
     list.appendChild(header);
     groupEls.forEach(el => {
       const li = document.createElement("li");
@@ -1064,7 +1975,7 @@ function buildList() {
       if (selectedIds.includes(el.id)) li.classList.add("selected");
       const sw = document.createElement("div");
       sw.className = "swatch";
-      sw.style.background = el.color === "red" ? "#a32d2d" : "#000";
+      sw.style.background = el.color === "red" ? RED : "#000";
       li.appendChild(sw);
       const lbl = document.createElement("div");
       lbl.className = "lbl";
@@ -1106,9 +2017,28 @@ function closeRightInspector() {
   document.getElementById("right-inspector").classList.remove("open");
 }
 
+// One line per numeric key: where its value comes from, and whether it has
+// been moved away from that in this session.
+function describeOrigins(el) {
+  const def = defaultElement(el.id);
+  const keys = ["x", "y", "w", "h"].concat(el.font ? ["size"] : []);
+  return keys.map(k => {
+    const now = k === "size" ? el.font.size : el[k];
+    const was = def ? (k === "size" ? (def.font && def.font.size) : def[k]) : undefined;
+    const expr = el.expr && el.expr[k];
+    let origin = expr ? expr
+      : (el.literal || []).includes(k) ? "literal in render code"
+      : (el.approx || []).includes(k) ? "editor estimate"
+      : "unclassified";
+    const moved = was !== undefined && now !== was ? `   (edited, code: ${was})` : "";
+    return `${k} = ${now}  ← ${origin}${moved}`;
+  }).join("\n");
+}
+
 function updateRightInspector() {
   const fontSection = document.getElementById("ri-font-section");
   const fillSection = document.getElementById("ri-fillnote-section");
+  const exprSection = document.getElementById("ri-expr-section");
 
   if (selectedIds.length === 0) return;
 
@@ -1120,6 +2050,7 @@ function updateRightInspector() {
     document.getElementById("ri-color-label").textContent = "Mixed — select a single element to see color/font detail.";
     fontSection.style.display = "none";
     fillSection.style.display = "none";
+    exprSection.style.display = "none";
     return;
   }
 
@@ -1131,11 +2062,14 @@ function updateRightInspector() {
 
   const src = el.source;
   document.getElementById("ri-source").textContent = src
-    ? `${src.func}\n${src.file || "app/main.py"}:${src.lines}`
+    ? `${src.func}\n${src.file}:${src.lines}`
     : "Not mapped to a specific call.";
 
+  exprSection.style.display = "block";
+  document.getElementById("ri-expr").textContent = describeOrigins(el);
+
   const isRed = el.color === "red";
-  document.getElementById("ri-color-swatch").style.background = isRed ? "#a32d2d" : "#000";
+  document.getElementById("ri-color-swatch").style.background = isRed ? RED : "#000";
   document.getElementById("ri-color-label").textContent = isRed
     ? "Red — drawn on the red image buffer (draw_r)"
     : "Black — drawn on the black image buffer (draw)";
@@ -1145,7 +2079,9 @@ function updateRightInspector() {
     document.getElementById("ri-font-style-input").value = el.font.key || "regular";
     document.getElementById("ri-font-size-input").value = el.font.size;
     document.getElementById("ri-font-align-input").value = el.font.align || "left";
-    document.getElementById("ri-font-file").textContent = el.font.file ? `File: ${el.font.file}` : "";
+    document.getElementById("ri-font-file").textContent = el.font.file
+      ? `File: ${el.font.file}${el.font.key === "icon" ? "" : " (default DISPLAY_FONT; others in render/common.py's FONT_REGISTRY)"}`
+      : "";
   } else {
     fontSection.style.display = "none";
   }
@@ -1161,25 +2097,27 @@ function updateRightInspector() {
   }
 }
 
+function selectedSingle() {
+  if (selectedIds.length !== 1) return null;
+  return elements.find(e => e.id === selectedIds[0]) || null;
+}
+
 document.getElementById("ri-font-style-input").addEventListener("change", (e) => {
-  if (selectedIds.length !== 1) return;
-  const el = elements.find(e => e.id === selectedIds[0]);
+  const el = selectedSingle();
   if (!el || !el.font) return;
-  const preset = FONTS[e.target.value];
-  el.font = { ...preset, size: el.font.size, align: el.font.align };
+  el.font = { ...FONTS[e.target.value], size: el.font.size, align: el.font.align };
   updateRightInspector();
   buildCanvas();
 });
 document.getElementById("ri-font-size-input").addEventListener("input", (e) => {
-  if (selectedIds.length !== 1) return;
-  const el = elements.find(e => e.id === selectedIds[0]);
+  const el = selectedSingle();
   if (!el || !el.font) return;
   el.font.size = parseInt(e.target.value) || el.font.size;
+  document.getElementById("ri-expr").textContent = describeOrigins(el);
   buildCanvas();
 });
 document.getElementById("ri-font-align-input").addEventListener("change", (e) => {
-  if (selectedIds.length !== 1) return;
-  const el = elements.find(e => e.id === selectedIds[0]);
+  const el = selectedSingle();
   if (!el || !el.font) return;
   el.font.align = e.target.value;
   buildCanvas();
@@ -1208,7 +2146,7 @@ function updateInspector() {
     return;
   }
 
-  const el = elements.find(e => e.id === selectedIds[0]);
+  const el = selectedSingle();
   if (!el) {
     empty.textContent = "Select an element to edit its position and size.";
     empty.style.display = "block";
@@ -1227,14 +2165,14 @@ function updateInspector() {
 
 ["inp-x", "inp-y", "inp-w", "inp-h"].forEach(id => {
   document.getElementById(id).addEventListener("input", () => {
-    if (selectedIds.length !== 1) return;
-    const el = elements.find(e => e.id === selectedIds[0]);
+    const el = selectedSingle();
     if (!el) return;
     el.x = parseInt(document.getElementById("inp-x").value) || 0;
     el.y = parseInt(document.getElementById("inp-y").value) || 0;
     el.w = parseInt(document.getElementById("inp-w").value) || 1;
     el.h = parseInt(document.getElementById("inp-h").value) || 1;
     buildCanvas();
+    if (document.getElementById("right-inspector").classList.contains("open")) updateRightInspector();
   });
 });
 
@@ -1286,8 +2224,8 @@ function onDragMove(e) {
   const dx = e.clientX - dragState.startX;
   const dy = e.clientY - dragState.startY;
   if (dragState.isResize) {
-    dragState.el.w = Math.max(4, snap(dragState.origW + dx));
-    dragState.el.h = Math.max(4, snap(dragState.origH + dy));
+    dragState.el.w = Math.max(1, snap(dragState.origW + dx));
+    dragState.el.h = Math.max(1, snap(dragState.origH + dy));
   } else {
     dragState.dragIds.forEach(id => {
       const target = elements.find(x => x.id === id);
@@ -1305,6 +2243,7 @@ function onDragEnd() {
   dragState = null;
   document.removeEventListener("mousemove", onDragMove);
   document.removeEventListener("mouseup", onDragEnd);
+  if (selectedIds.length === 1) updateRightInspector();
 }
 
 /* ---------------- Marquee (rubber-band) multi-select ---------------- */
@@ -1390,10 +2329,10 @@ function toggleSnap() {
 
 function resetLayout() {
   if (SCREENS[activeScreen].kind !== "elements") {
-    clearSleepImage();
+    clearHaImage();
     return;
   }
-  if (!confirm(`Discard current edits to "${SCREENS[activeScreen].label}" and reload it from the code as-reviewed?`)) return;
+  if (!confirm(`Discard current edits to "${SCREENS[activeScreen].label}" and reload it from the code layout?`)) return;
   elements = cloneDefaultsFor(activeScreen);
   screenElements[activeScreen] = elements;
   selectedIds = [];
@@ -1416,7 +2355,11 @@ document.getElementById("load-file").addEventListener("change", (e) => {
     try {
       const data = JSON.parse(reader.result);
       if (!Array.isArray(data)) throw new Error("not an array");
-      elements = data.map(d => ({ ...d, visible: d.visible !== false }));
+      elements = data.map(d => ({
+        ...d,
+        font: d.font ? { ...FONTS[d.font.key || "regular"], ...d.font } : null,
+        visible: d.visible !== false,
+      }));
       screenElements[activeScreen] = elements;
       selectedIds = [];
       buildCanvas();
@@ -1448,35 +2391,38 @@ function exportJSON() {
   if (SCREENS[activeScreen].kind !== "elements") {
     return `// "${SCREENS[activeScreen].label}" has no coordinates — it's an externally-fetched image, not a drawn layout. Switch to a coordinate-based screen to export.`;
   }
-  return JSON.stringify(elements.map(({ id, label, group, x, y, w, h, color, type, note, visible, font, source, fillNote }) =>
-    ({ id, label, group, x, y, w, h, color, type, note, visible, font, source, fillNote })), null, 2);
+  return JSON.stringify(elements.map(({ id, label, group, x, y, w, h, color, type, expr, literal, approx, note, visible, font, source, fillNote }) =>
+    ({ id, label, group, x, y, w, h, color, type, expr, literal, approx, note, visible,
+       font: font ? { key: font.key, size: font.size, align: font.align } : null, source, fillNote })), null, 2);
 }
 function exportPython() {
   if (SCREENS[activeScreen].kind !== "elements") {
-    return `# "${SCREENS[activeScreen].label}" has no coordinates to export — display_sleep_screen()\n# pushes an externally-fetched, grayscale-converted image straight to the\n# black buffer with no draw calls. Switch to a coordinate-based screen to export.`;
+    return `# "${SCREENS[activeScreen].label}" has no coordinates to export — display_ha_screen()\n# pushes an externally-fetched, grayscale-converted image straight to the\n# black buffer with no draw calls. Switch to a coordinate-based screen to export.`;
   }
   const lines = [];
   lines.push(`# Coordinates exported from tools/layout_editor.html — screen: ${SCREENS[activeScreen].label}`);
-  lines.push("# Paste these values into the referenced module file (see each element's source comment) at the given line numbers.");
-  lines.push("# Box-derived coords only — text/label boxes are visual placeholders for");
-  lines.push("# where the string starts drawing; PIL still auto-sizes the rendered text.");
+  lines.push(`# (${SCREENS[activeScreen].subtitle})`);
+  lines.push("# Each value is followed by where it comes from. An edited value derived from a");
+  lines.push("# config.py expression means changing that constant in app/config.py (then run");
+  lines.push("# python3 tools/sync_layout.py); a 'literal' one is a bare number in the render");
+  lines.push("# function named in 'source'. Text boxes are placeholders for where the string");
+  lines.push("# starts drawing — PIL still sizes the rendered text itself.");
   lines.push("");
-  GROUP_ORDER.forEach(group => {
+  groupOrder().forEach(group => {
     const groupEls = elements.filter(e => e.group === group);
     if (!groupEls.length) return;
     lines.push(`# ---- ${group} ----`);
     groupEls.forEach(el => {
-      lines.push(`# ${el.label}`);
-      if (el.note) lines.push(`#   ${el.note}`);
-      if (el.type === "line") {
-        lines.push(`#   line: (${el.x}, ${el.y}, ${el.x + el.w}, ${el.y + el.h})`);
-      } else if (el.type === "rect") {
-        lines.push(`#   rect: (${el.x}, ${el.y}, ${el.x + el.w}, ${el.y + el.h})`);
+      lines.push(`# ${el.label}${el.visible ? "" : "  (hidden in editor)"}`);
+      if (el.source) lines.push(`#   source: ${el.source.func}, ${el.source.file}:${el.source.lines}`);
+      if (el.type === "line" || el.type === "rect") {
+        lines.push(`#   ${el.type}: (${el.x}, ${el.y}, ${el.x + el.w}, ${el.y + el.h})`);
       } else {
         lines.push(`#   xy: (${el.x}, ${el.y})   w=${el.w} h=${el.h}`);
       }
+      describeOrigins(el).split("\n").forEach(l => lines.push(`#     ${l}`));
       if (el.font) {
-        const fn = el.font.key === "bold" ? "get_font_bold" : "get_font";
+        const fn = el.font.key === "bold" ? "get_font_bold" : el.font.key === "icon" ? "get_icon_font" : "get_font";
         lines.push(`#   color: ${el.color}   font: ${fn}(${el.font.size})   align: ${el.font.align}`);
       } else {
         lines.push(`#   color: ${el.color}   (no text/font)`);
@@ -1493,8 +2439,10 @@ function copyExport() {
 }
 
 /* ---------------- Init ---------------- */
-elements = cloneDefaultsFor("regular");
-screenElements.regular = elements;
+buildTabs();
+applyScreenChrome();
+elements = cloneDefaultsFor(activeScreen);
+screenElements[activeScreen] = elements;
 document.getElementById("canvas").classList.toggle("sim-mode", simMode);
 buildCanvas();
 buildList();

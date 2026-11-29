@@ -74,8 +74,9 @@ Technical breakdown of how the system is put together. Companion to [specificati
 | `systemd/bus_display.service` | Deployed unit file for the main process — `ExecStart` still points at `app/main.py`, unaffected by the module split since the entry point's path didn't change. |
 | `systemd/web_config.service` | Deployed unit file for the web config panel — same conventions as `bus_display.service`. |
 | `systemd/bus_display_restart.sudoers.example` | Documents (not auto-installs) the one-time passwordless-sudo entry `/api/restart` needs. |
-| `tools/layout_editor.html` | Standalone HTML/JS tool (no build step) for visually mocking up and exporting the on-screen layout — not deployed to the Pi, dev-only. Still references the pre-rename `sleep_screen`/`display_sleep_screen()` naming (see `todo.md`). |
-| `tests/` | Stdlib `unittest` tests: pure-logic modules (`scheduler.py`, `day_type.py`, `boot_checks.py`'s formatting function, `secrets_vault.py`, `web_config_env.py`, `web_config_schedule_forms.py`) plus Flask `test_client()`-based auth/session/CSRF tests for `web_config.py` — run via `python -m unittest discover -s tests`. |
+| `tools/layout_editor.html` | Standalone HTML/JS tool (no build step) for visually mocking up and exporting the on-screen layout — one tab per drawn screen (Bus & Train, Boot checklist, Daytime clock, Sleep screen) plus an image-preview tab for the HA dashboard. Not deployed to the Pi, dev-only. Its element data is a JSON block in the page, each number tied to the `config.py` expression it derives from. |
+| `tools/sync_layout.py` | Rewrites `layout_editor.html`'s numbers from `app/config.py`; `--check` reports drift instead (also run by `tests/test_layout_editor.py`). See `screen_layout.md` §5. |
+| `tests/` | Stdlib `unittest` tests: pure-logic modules (`scheduler.py`, `day_type.py`, `boot_checks.py`'s formatting function, `secrets_vault.py`, `web_config_env.py`, `web_config_schedule_forms.py`) plus Flask `test_client()`-based auth/session/CSRF tests for `web_config.py`, and `test_layout_editor.py` (the layout editor's drift check against `config.py`) — run via `python -m unittest discover -s tests`. |
 
 ## 4. Runtime Components
 

@@ -72,9 +72,9 @@ See `design.md` for the design rationale behind each phase.
       v15's word-clock daytime screen still shows the same view for both)
 - [x] Surface schedule-conflict warnings in a web-config UI — done in Phase 3 (`/schedule` page)
 - [ ] Multi-period-per-day schedules (Phase 2 supports exactly one start/end window per screen)
-- [ ] `tools/layout_editor.html` — reflect the `sleep_screen`/`ha_screen`/`daytime_screen` rename/split
-      (its "Sleep screen" tab currently means the old HA-dashboard behavior, now `ha_screen` —
-      ambiguous now that a true `sleep_screen` also exists)
+- [x] `tools/layout_editor.html` — reflect the `sleep_screen`/`ha_screen`/`daytime_screen` rename/split
+      (done: tabs are now Bus & Train, Boot checklist, Daytime clock, Sleep screen and HA dashboard,
+      with coordinates checked against `config.py` by `tools/sync_layout.py`)
 
 ## Phase 3 — `web_config.py` rewrite: session auth, scheduler UI, `/api/restart`, secrets at rest
 
@@ -222,7 +222,9 @@ more plugin-like/registry-based rather than hardcoded:
 - [ ] Support more than one `ha_screen` target: let the user configure a set of HA dashboard
       URLs to rotate through or pick from, instead of the single `HOME_ASSISTANT_DASHBOARD_URL`
       today.
-- [ ] Revamp the local HTML previewer (`tools/layout_editor.html`) once the modularised
-      screen-registry UI above is rebuilt — rather than patch its stale "Sleep screen" tab now
-      (see the Phase 2 deferred item), redo it against the new registry so it reflects the actual
-      set of screens and their config fields from a single source of truth.
+- [ ] Drive the local HTML previewer (`tools/layout_editor.html`) from the modularised
+      screen-registry above once it exists. The stale tabs and hand-typed coordinates are fixed
+      (every screen has a tab, and `tools/sync_layout.py --check` catches drift from `config.py`);
+      what remains is generating its screen list, and each screen's config fields, from that
+      registry instead of the editor's own JSON block — and covering the literals in the render
+      code, which the drift check can't see.
