@@ -158,6 +158,7 @@ class AlertDispatcher:
         self._post = post
         self._pending = deque(maxlen=MAX_PENDING)
         self._ha_down_since = None
+        self._cleared_stale = False
 
     def _call(self, service, payload):
         """Raises RequestException if HA is unreachable or erroring (5xx).
@@ -181,6 +182,15 @@ class AlertDispatcher:
         except Exception as e:
             logging.error(f"Alert dispatch failed: {e!r}")
 
+    def _clear_stale_notifications(self):
+        """Outage state lives in memory, so after a restart an old 'failing'
+        notification would never get its 'recovered'. Dismiss them all once
+        at startup; anything still broken alerts again after the threshold."""
+        for name in CONNECTOR_LABELS:
+            self._call('persistent_notification/dismiss',
+                       {'notification_id': NOTIFICATION_PREFIX + name})
+        self._cleared_stale = True
+
     def _process(self, now):
         for event in self.monitor.pop_events(now):
             label = CONNECTOR_LABELS.get(event['name'], event['name'])
@@ -190,7 +200,14 @@ class AlertDispatcher:
                 logging.info(f"RECOVERED: {label}")
             if self.enabled:
                 self._pending.append(event)
-        if not self.enabled or not self._pending:
+        if not self.enabled:
+            return
+        if not self._cleared_stale:
+            try:
+                self._clear_stale_notifications()
+            except requests.RequestException:
+                pass  # HA not reachable yet; try again next tick
+        if not self._pending:
             return
 
         while self._pending:

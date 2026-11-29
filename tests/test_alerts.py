@@ -132,6 +132,7 @@ class TestDispatcher(unittest.TestCase):
         self.post = MagicMock(return_value=ok_response())
         self.d = AlertDispatcher(self.monitor, api_url='http://ha:8123/api', token='tok',
                                  enabled=True, post=self.post)
+        self.d._cleared_stale = True  # startup clean-up has its own test
 
     def fail_bus(self):
         self.monitor.record('bus', False, 'timeout', now=at(0))
@@ -193,6 +194,27 @@ class TestDispatcher(unittest.TestCase):
         self.d.process(now=at(11))
         self.assertEqual(self.post.call_count, 1)
         self.assertIn('failing', self.post.call_args.kwargs['json']['title'])
+
+
+class TestStartupCleanup(unittest.TestCase):
+    def test_dismisses_old_notifications_once(self):
+        post = MagicMock(return_value=ok_response())
+        d = AlertDispatcher(ConnectorMonitor(600), api_url='http://ha', token='t', enabled=True, post=post)
+        d.process(now=at(0))
+        d.process(now=at(1))
+        urls = [c.args[0] for c in post.call_args_list]
+        self.assertEqual(len(urls), len(alerts.CONNECTOR_LABELS))
+        self.assertTrue(all(u.endswith('persistent_notification/dismiss') for u in urls))
+
+    def test_retried_until_ha_reachable(self):
+        post = MagicMock(side_effect=requests.ConnectionError('down'))
+        d = AlertDispatcher(ConnectorMonitor(600), api_url='http://ha', token='t', enabled=True, post=post)
+        d.process(now=at(0))
+        self.assertFalse(d._cleared_stale)
+        post.side_effect = None
+        post.return_value = ok_response()
+        d.process(now=at(1))
+        self.assertTrue(d._cleared_stale)
 
 
 class TestDispatcherNeverRaises(unittest.TestCase):
