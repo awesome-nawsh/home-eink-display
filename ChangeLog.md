@@ -1,5 +1,20 @@
 # Changelog - Bus Arrival Display
 
+## [V16.2] - More settings apply without a restart
+
+- **24 settings are now live.** Saving one in the web panel, or editing `.env` over SSH, applies it within moments, with no restart:
+  - **Display & logging:** `DISPLAY_FONT`, `LOG_LEVEL`.
+  - **Timing & caching:** `WAKE_INTERVAL`, `SLEEP_INTERVAL`, `CACHE_DURATION`, `WEATHER_CACHE_DURATION`, `JOURNEY_TIME_CACHE_DURATION`, `STALE_DATA_MAX_AGE`.
+  - **HA alerts:** `ALERTS_ENABLED`, `ALERT_AFTER_MINUTES`, `HA_NOTIFY_SERVICE`.
+  - **Entities & journey:** the weather and AQI entities, `WEATHER_LAT`/`WEATHER_LON`, the day-type entities and `DAY_TYPE_FALLBACK` (these four take effect from the next day), `SHOW_JOURNEY_TIME`, `BUS_SERVICES_TO_TRACK`, `JOURNEY_DESTINATION[_SHORT]`.
+  - **Testing:** `FORCE_SCREEN`, as before.
+- **Live fields are marked.** They show an "applies live" badge in the web panel and a `(live)` line in `.env.example`. `CACHE_DURATION` and `STALE_DATA_MAX_AGE` are now on the web panel's Advanced card.
+- **Still restart-only:** credentials, URLs, the MQTT broker, the routing provider, `HOME_ASSISTANT_ENABLED`, the bus stop code and header, and the legacy wake/sleep hours.
+- **What a reload does:** it re-resolves the font and clears the font caches, updates the alert threshold and on/off switch, clears cached weather and journey data when their entity or destination changes, and redraws the screen only when something drawn changed.
+- **Fix: removing a live setting from `.env` reverts it to its default.** Before, blanking `FORCE_SCREEN` in the web panel left the old screen forced until a restart.
+- **Bad numbers no longer crash.** A typo like `WAKE_INTERVAL=abc` logs a warning and uses the default.
+- `design.md` §15 rewritten. Guard tests check that no module imports a live setting by name and that the web panel's live flags match `config.DYNAMIC_CONFIG_VARS`. 9 new tests (223 total).
+
 ## [V16.1] - Layout editor covers every screen and stays in step with the code
 
 - **`tools/layout_editor.html` rebuilt.** It now has one tab per screen: Bus & Train, Boot checklist, Daytime clock, Sleep screen, and HA dashboard (image upload). The old "Sleep screen" tab, which actually showed the HA dashboard behaviour, is gone. Bus & Train now includes the load bars, journey-time line, `+N more` line and AQI.

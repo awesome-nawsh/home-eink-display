@@ -133,7 +133,7 @@ Potential features for future versions (see `todo.md` in this repo for the fulle
 
 -----
 
-**Current Version: v16.1**  
+**Current Version: v16.2**  
 **Status: Production Ready** ✅  
 
 -----

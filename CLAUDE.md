@@ -3,7 +3,7 @@
 ## What This Is
 A Raspberry Pi e-ink display that shows Singapore bus arrival times, MRT disruption alerts, weather, and journey-time estimates during the day, an overnight sleep screen, and (optionally) a Home Assistant dashboard screenshot. Adapted from [awesomelionel's project](https://github.com/awesomelionel/singapore-bus-timing-edisplay).
 
-**Current version:** v16.1 (v16: web panel settings grouped by integration with on/off switches incl. `HOME_ASSISTANT_ENABLED`; v16.1: layout editor covers every screen, drift-checked against `config.py`; v15: daytime word clock, Open-Meteo weather fallback, font chooser, web UI polish, on top of v14's module-split/scheduler/web-config rewrite; v15.3–v15.7: fetcher robustness, code cleanup, Home Assistant alerts for failing connectors, docs)
+**Current version:** v16.2 (v16: web panel settings grouped by integration with on/off switches incl. `HOME_ASSISTANT_ENABLED`; v16.1: layout editor covers every screen, drift-checked against `config.py`; v16.2: 24 settings apply live without a restart; v15: daytime word clock, Open-Meteo weather fallback, font chooser, web UI polish, on top of v14's module-split/scheduler/web-config rewrite; v15.3–v15.7: fetcher robustness, code cleanup, Home Assistant alerts for failing connectors, docs)
 **Status:** Production, running as two systemd services on a Raspberry Pi Zero W
 
 Setting this up from scratch? See [How-to.md](How-to.md) for the full step-by-step guide. For how the code is structured, why, and exact pixel layout, see [architecture.md](architecture.md), [design.md](design.md), and [screen_layout.md](screen_layout.md) respectively — this file is a quick-orientation doc, not the deep reference.
