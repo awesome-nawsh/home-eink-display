@@ -16,11 +16,12 @@ from datetime import datetime
 import config
 from config import (
     BUS_NUMBER_FONT_SIZE, BUS_SERVICES_TO_TRACK, BUS_STOP_CODE_A, DAY_TYPE_FALLBACK,
-    DEBUG_SKIP_TIME_CHECK, HOME_ASSISTANT_DASHBOARD_URL, JOURNEY_DESTINATION,
+    DEBUG_SKIP_TIME_CHECK, HOME_ASSISTANT_DASHBOARD_URL, JOURNEY_DESTINATION, MQTT_ENABLED,
     ROUTING_API_PROVIDER, SCHEDULE_CONFIG_PATH, SHOW_JOURNEY_TIME, SLEEP_HOUR,
     SLEEP_INTERVAL, STATUS_FILE_PATH, WAKE_HOUR, WAKE_INTERVAL,
     config_reload_requested, refresh_requested, validate_configuration,
 )
+import alerts
 from health import system_health, sd_notify
 from fetchers import cache, fetch_data_parallel, http_session, get_day_type_sensors, get_weather
 from mqtt_client import MQTTClient
@@ -177,6 +178,13 @@ def main():
             # thread and so could never actually detect a hang.
             sd_notify('WATCHDOG=1')
 
+            # HA alerts: send anything the fetchers' results (or the MQTT /
+            # ha_screen checks below) have made due. Every branch below
+            # loops back here, so this runs once per tick on every screen.
+            if MQTT_ENABLED and mqtt_client:
+                alerts.monitor.record('mqtt', mqtt_client.connected, 'not connected to the broker')
+            alerts.dispatcher.process()
+
             manual_refresh = False
 
             if refresh_requested.is_set():
@@ -259,7 +267,10 @@ def main():
                     if screen_changed and mqtt_client:
                         mqtt_client.publish_status("sleeping")
 
-                    if HOME_ASSISTANT_DASHBOARD_URL and display_ha_screen(display_mgr, HOME_ASSISTANT_DASHBOARD_URL):
+                    shown = bool(HOME_ASSISTANT_DASHBOARD_URL) and display_ha_screen(display_mgr, HOME_ASSISTANT_DASHBOARD_URL)
+                    if HOME_ASSISTANT_DASHBOARD_URL:
+                        alerts.monitor.record('ha_screen', shown, 'dashboard screenshot could not be fetched')
+                    if shown:
                         logging.debug("ha_screen displayed successfully")
                         epd.sleep()
                         is_epd_asleep = True
