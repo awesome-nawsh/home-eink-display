@@ -46,7 +46,7 @@ Technical breakdown of how the system is put together. Companion to [specificati
 | Path | Role |
 |---|---|
 | `app/main.py` | Entry point / orchestration only: startup validation, hardware init, the boot screen, and the main scheduler/fetch/render loop. Imports everything else. |
-| `app/config.py` | All environment variable loading and layout constants (`SCREEN_WIDTH`/`SCREEN_HEIGHT`/`COLUMN_OFFSET` and everything derived from them), `validate_configuration()`, the `refresh_requested` event, `boot_timestamp`. Every other module imports from here — the single source of truth for configuration. `DYNAMIC_CONFIG_VARS` + `reload_dynamic_vars()` + `config_reload_requested` support Phase 4's narrow no-restart reload (currently just `FORCE_SCREEN` — see §5). |
+| `app/config.py` | All environment variable loading and layout constants (`SCREEN_WIDTH`/`SCREEN_HEIGHT`/`COLUMN_OFFSET` and everything derived from them), `validate_configuration()`, the `refresh_requested` event, `boot_timestamp`. Every other module imports from here — the single source of truth for configuration. `DYNAMIC_CONFIG_VARS` + `_read_dynamic()` + `reload_dynamic_vars()` + `config_reload_requested` support the no-restart reload of the live settings (font, log level, intervals, cache durations, alert settings, entity IDs, journey settings, `FORCE_SCREEN` — see §5 and design.md §15). Consumers read live settings as dotted `config.X`. |
 | `app/health.py` | `sd_notify()` (systemd readiness/watchdog pings — hang detection is systemd's `WatchdogSec`, not an in-process timer) and `SystemHealth` (API-call/display-update counters, periodic stats logging, `write_status_file()` health snapshot for the web panel). |
 | `app/fetchers.py` | The shared `http_session` (retrying `requests.Session`), `DataCache`, `BackoffManager`, and every data-fetch function: `get_bus_arrival`, `get_train_disruptions`, `get_weather` (Home Assistant first, Open-Meteo fallback — see §4.2), `get_bus_stop_coordinates`, `get_day_type_sensors`, the OneMap/Google journey-time calculators, and `fetch_data_parallel()`. |
 | `app/mqtt_client.py` | `MQTTClient` only — instantiated inside `main()`, not a module-level singleton (matches pre-split behavior). |
@@ -76,7 +76,7 @@ Technical breakdown of how the system is put together. Companion to [specificati
 | `systemd/bus_display_restart.sudoers.example` | Documents (not auto-installs) the one-time passwordless-sudo entry `/api/restart` needs. |
 | `tools/layout_editor.html` | Standalone HTML/JS tool (no build step) for visually mocking up and exporting the on-screen layout — one tab per drawn screen (Bus & Train, Boot checklist, Daytime clock, Sleep screen) plus an image-preview tab for the HA dashboard. Not deployed to the Pi, dev-only. Its element data is a JSON block in the page, each number tied to the `config.py` expression it derives from. |
 | `tools/sync_layout.py` | Rewrites `layout_editor.html`'s numbers from `app/config.py`; `--check` reports drift instead (also run by `tests/test_layout_editor.py`). See `screen_layout.md` §5. |
-| `tests/` | Stdlib `unittest` tests: pure-logic modules (`scheduler.py`, `day_type.py`, `boot_checks.py`'s formatting function, `secrets_vault.py`, `web_config_env.py`, `web_config_schedule_forms.py`) plus Flask `test_client()`-based auth/session/CSRF tests for `web_config.py`, and `test_layout_editor.py` (the layout editor's drift check against `config.py`) — run via `python -m unittest discover -s tests`. |
+| `tests/` | Stdlib `unittest` tests: pure-logic modules (`scheduler.py`, `day_type.py`, `boot_checks.py`'s formatting function, `secrets_vault.py`, `web_config_env.py`, `web_config_schedule_forms.py`) plus Flask `test_client()`-based auth/session/CSRF tests for `web_config.py`, `test_layout_editor.py` (the layout editor's drift check against `config.py`), and `test_live_config.py` (live settings: the dotted-read guard, schema `dynamic` flags vs `DYNAMIC_CONFIG_VARS`, a real reload) — run via `python -m unittest discover -s tests`. |
 
 ## 4. Runtime Components
 
@@ -117,7 +117,7 @@ Instantiated once at import time and shared across the whole process (each still
 ### 4.5 MQTT integration
 - `MQTTClient` wraps paho-mqtt. On construction (only if `MQTT_ENABLED`), connects and starts `client.loop_start()` on a background thread so MQTT never blocks the render loop.
 - Subscribes to `MQTT_TOPIC_REFRESH`; a matching payload sets `refresh_requested`, consumed by the main loop on its next iteration.
-- Subscribes to `MQTT_TOPIC_CONFIG_RELOAD` (Phase 4); any message sets `config_reload_requested`, triggering `config.reload_dynamic_vars()` and/or a schedule reload on the main loop's next iteration. `web_config.py` publishes to this topic automatically after a successful schedule save.
+- Subscribes to `MQTT_TOPIC_CONFIG_RELOAD` (Phase 4); any message sets `config_reload_requested`, triggering `config.reload_dynamic_vars()` and/or a schedule reload on the main loop's next iteration. `web_config.py` publishes to this topic automatically after a successful schedule save, or a settings save that changed a live field.
 - Publishes to `MQTT_TOPIC_STATUS` (retained) at each lifecycle transition: `online` → `sleeping`/`awake` → `refreshing` → `idle` → `offline`.
 
 ## 5. Data Flow — One Loop Iteration
@@ -131,7 +131,9 @@ check refresh_requested (MQTT) ──► if set: cache.clear(), manual_refresh=T
    ▼
 dynamic config reload check (Phase 4 — narrow allowlist, config.DYNAMIC_CONFIG_VARS):
    config_reload_requested (MQTT) OR .env/schedule_config.json mtime changed
-   ──► config.reload_dynamic_vars() (refreshes FORCE_SCREEN) and/or reload the schedule
+   ──► config.reload_dynamic_vars() (refreshes the live settings), then render.common.apply_live_font(),
+       alerts.apply_live_config(), a cache clear if an entity/location/journey setting changed,
+       and a redraw; and/or reload the schedule
    │
    ▼
 resolve_todays_day_type() (cheap — only hits HA on calendar-date rollover)

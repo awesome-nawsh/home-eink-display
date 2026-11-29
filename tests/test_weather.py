@@ -77,7 +77,7 @@ class TestGetWeatherSourceOrdering(unittest.TestCase):
         data, _ = fetchers.cache.cache['weather_data']
         from datetime import datetime, timedelta
         fetchers.cache.cache['weather_data'] = (
-            data, datetime.now() - timedelta(seconds=fetchers.WEATHER_CACHE_DURATION + 60))
+            data, datetime.now() - timedelta(seconds=fetchers.config.WEATHER_CACHE_DURATION + 60))
 
         with patch.object(fetchers, '_fetch_weather_ha', return_value=None), \
              patch.object(fetchers, '_fetch_weather_openmeteo', return_value=None):

@@ -118,15 +118,45 @@ Collapsing to two constants read directly by every draw function (rather than th
 
 **Secrets-at-rest encryption — stated scope, not oversold**: `secrets_vault.py` encrypts password-type `.env` values (Fernet, via the `cryptography` package) so a `.env` file viewed, shared, or accidentally committed *in isolation* doesn't expose API keys/tokens in plaintext. This is explicitly **not** a defense against someone with full filesystem access to the Pi itself — the decryption key (`app/.encryption_key`) has to live on the same disk for the running app to use it, so a fully compromised device defeats it trivially. The value is narrower and real: it protects against the class of accidents this project has already had close calls with in this rewrite (nearly showing secret values in a chat transcript, a `.env` that could be screen-shared or backed up carelessly) — not against a determined attacker with root on the device.
 
-## 15. Dynamic config reload: a narrow allowlist, not a dotted-access rewrite
+## 15. Dynamic config reload: a named allowlist, read with dotted access
 
-**Decision**: Phase 4 makes exactly two things reloadable without a process restart — the schedule (`schedule_config.json`) and `FORCE_SCREEN` — via `config.DYNAMIC_CONFIG_VARS`, a `config.reload_dynamic_vars()` function, an MQTT `config_reload` topic, and an `.env`/schedule-file mtime-poll backstop in `main.py`'s loop. Every other configuration variable still requires a restart (one click, via Phase 3's `/api/restart`).
+**Decision**: the schedule (`schedule_config.json`) and a named list of "live" `.env` settings, `config.DYNAMIC_CONFIG_VARS`, reload without a process restart. Two things trigger a reload: an MQTT `config_reload` message (the web panel publishes one after saving a live field or the schedule) and an `.env`/schedule-file mtime poll in `main.py`'s loop. Phase 4 started this with just the schedule and `FORCE_SCREEN`. v16.2 widened the list to:
 
-**Why not reload everything**: since Phase 1, every module that needs configuration does named `from config import (...)` imports (previously `from config import *`) — which *copies* each name into that module's own namespace at import time. Mutating `config.py`'s module attribute afterward doesn't update those already-copied names anywhere else; only code that does a dotted `config.SOMEVAR` lookup at the point of use sees a later change. Making *every* variable genuinely live would mean rewriting every read site across `main.py`, `fetchers.py`, `mqtt_client.py`, and every `render/*.py` module to use dotted lookups instead of the bare names they import today — a large, invasive change touching nearly the whole codebase, for variables nobody has actually asked to change without a restart (an MQTT broker address, an API key, a cache duration). The risk/reward doesn't justify it.
+- **Display & logging:** `DISPLAY_FONT` and `LOG_LEVEL`.
+- **Timing & caching:** `WAKE_INTERVAL`, `SLEEP_INTERVAL`, `CACHE_DURATION`, `WEATHER_CACHE_DURATION`, `JOURNEY_TIME_CACHE_DURATION` and `STALE_DATA_MAX_AGE`.
+- **Home Assistant alerts:** `ALERTS_ENABLED`, `ALERT_AFTER_MINUTES` and `HA_NOTIFY_SERVICE`.
+- **Entities & journey:** the weather, AQI and day-type entity IDs, `WEATHER_LAT`/`WEATHER_LON`, `DAY_TYPE_FALLBACK`, `SHOW_JOURNEY_TIME`, `BUS_SERVICES_TO_TRACK` and `JOURNEY_DESTINATION[_SHORT]`.
 
-**Why schedule + `FORCE_SCREEN` specifically**: `schedule` was already a plain local variable inside `main()`'s function scope (assigned once via `load_schedule_config()` before the loop) — there's no cross-module staleness problem to solve at all; reloading it is just calling that same function again and reassigning the same local variable, each loop tick. `FORCE_SCREEN` is the one variable that's actually been toggled repeatedly for real-hardware testing since Phase 2 shipped it — the "restart to test a screen, restart again to stop testing" friction was a genuine, observed annoyance worth removing. Both are also low-risk to reload live: neither touches a singleton that needs re-initializing (no MQTT reconnect, no HTTP session rebuild), unlike e.g. `MQTT_BROKER` or the LTA API URLs would.
+Everything else needs a restart (one click, via `/api/restart`).
 
-**Two trigger paths, not one**: the MQTT `config_reload` topic (published automatically by `web_config.py` after a schedule save, or manually) is the fast path — near-instant. The `.env`/`schedule_config.json` mtime-poll in `main.py`'s loop is the backstop for changes made by editing files directly (e.g. over SSH), which never go through `web_config.py` and so never trigger the MQTT publish. Neither alone would cover both workflows.
+**How it works**:
+- **One reader:** `config._read_dynamic()` reads every live setting from the environment into `config`'s own globals. It runs at import and again from `reload_dynamic_vars()`, and returns the names that changed.
+- **Reload reads `.env`:** `reload_dynamic_vars()` takes the live settings from the `.env` file itself. A live setting that has been removed from the file (the web panel deletes a blanked field's line) goes back to its default. With plain `load_dotenv(override=True)`, the old value would have stayed in `os.environ`.
+- **Dotted reads:** `from config import X` copies the value at import time, so every consumer reads a live setting as `config.X` at the point of use. `tests/test_live_config.py` fails if any module under `app/` or `tools/` imports one by name.
+- **Side effects in `main.py`:** after a reload, `main.py` applies what a new value alone can't change:
+  - `render.common.apply_live_font()` re-resolves the font files and clears the font `lru_cache`s.
+  - `alerts.apply_live_config()` updates the alert threshold and the on/off switch. Switching alerts off drops anything queued.
+  - The fetch cache is cleared when an entity, the weather location or a journey setting changes, since cached results came from the old one.
+  - The current screen redraws when something it draws changed: the font, an entity, the weather location or a journey setting. A log-level or interval change doesn't flash the panel.
+  - The log level is set inside `_read_dynamic()` itself, because `config.py` owns logging.
+- **One list, two copies:** the web panel's "applies live" badges come from the schema's `dynamic` flags, and `web_config.py` uses the same flags to decide whether a save pings a reload or asks for a restart. A test keeps the flags equal to `DYNAMIC_CONFIG_VARS`. `web_config.py` deliberately doesn't import `config.py`.
+
+**What stays restart-only, and why**:
+- **Credentials and API keys:** they're decrypted once at import.
+- **URLs:** the LTA endpoints, the HA URL, the dashboard URL and the `HA_SCREEN_*` screenshot parameters, which build a URL. These are tied to the shared HTTP session and to the alert dispatcher's base URL.
+- **The MQTT broker settings:** changing them would mean reconnecting the client.
+- **The routing provider and its keys.**
+- **`HOME_ASSISTANT_ENABLED`:** it blanks the HA connection settings at import, so it belongs with them.
+- **`BUS_STOP_CODE_A` and `A_HEADER`:** core identity, rarely changed. `A_HEADER` is also stored under a different name (`HEADER_A`), which the one-name-for-both list doesn't fit.
+- **`DEBUG_SKIP_TIME_CHECK`:** it changes the boot sequence and loop mode.
+- **`WAKE_HOUR`/`SLEEP_HOUR`:** they only feed the fallback schedule.
+- **The boot-check settings:** they're only used at boot.
+
+**Day-type settings apply from the next day**: day-type is resolved once per calendar day (`day_type.py`, §13), so a changed day-type entity or `DAY_TYPE_FALLBACK` is picked up at the next date change. Re-resolving mid-day would defeat the point of resolving once a day. The web panel says so next to those fields.
+
+**Two trigger paths, not one**: the MQTT `config_reload` topic is the fast path, near-instant. The mtime poll is the backstop for files edited directly (e.g. over SSH), which never go through `web_config.py` and so never trigger the MQTT publish. Neither alone covers both workflows.
+
+**Trade-offs**: a live setting needs one extra test-guarded rule: dotted reads, never named imports. A typo in a live number (e.g. `WAKE_INTERVAL=abc`) logs a warning and uses the default rather than raising, since a reload must never take the running display down.
 
 ## 16. Home Assistant alerts: sustained-failure threshold, sent from the main loop
 

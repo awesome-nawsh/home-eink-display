@@ -15,6 +15,9 @@ Two halves:
   retried each tick; if HA itself was unreachable for a sustained period, a
   "Home Assistant was unreachable from X to Y" note follows once it's back.
 
+ALERTS_ENABLED, ALERT_AFTER_MINUTES and HA_NOTIFY_SERVICE are live settings
+(apply_live_config(), called by main.py after a reload).
+
 "Sustained" means failing for ALERT_AFTER_MINUTES with at least two
 consecutive failures, so a single slow response (or one failure right before
 the screen stops polling that connector) never alerts. Day-type is checked
@@ -28,10 +31,8 @@ from datetime import datetime
 
 import requests
 
-from config import (
-    ALERTS_ENABLED, ALERT_AFTER_MINUTES, HA_NOTIFY_SERVICE,
-    HOME_ASSISTANT_API_URL, HOME_ASSISTANT_TOKEN,
-)
+import config
+from config import HOME_ASSISTANT_API_URL, HOME_ASSISTANT_TOKEN
 
 CONNECTOR_LABELS = {
     'bus': 'LTA bus arrivals',
@@ -143,22 +144,30 @@ def build_messages(event):
                    f"to {event['at']:%H:%M}, so any alerts in that time were delayed.")
     calls = [('persistent_notification/create',
               {'notification_id': NOTIFICATION_PREFIX + name, 'title': title, 'message': message})]
-    if HA_NOTIFY_SERVICE:
-        calls.append((f"notify/{HA_NOTIFY_SERVICE}", {'title': title, 'message': message}))
+    if config.HA_NOTIFY_SERVICE:  # live setting
+        calls.append((f"notify/{config.HA_NOTIFY_SERVICE}", {'title': title, 'message': message}))
     return calls
 
 
 class AlertDispatcher:
     def __init__(self, monitor, api_url=HOME_ASSISTANT_API_URL, token=HOME_ASSISTANT_TOKEN,
-                 enabled=ALERTS_ENABLED, post=requests.post):
+                 enabled=None, post=requests.post):
         self.monitor = monitor
         self.base_url = ha_base_url(api_url)
         self.token = token
-        self.enabled = bool(enabled and self.base_url and token)
         self._post = post
         self._pending = deque(maxlen=MAX_PENDING)
+        self.set_enabled(config.ALERTS_ENABLED if enabled is None else enabled)
         self._ha_down_since = None
         self._cleared_stale = False
+
+    def set_enabled(self, enabled):
+        """ALERTS_ENABLED is a live setting. Turning alerts off drops
+        anything still queued, so switching them back on later doesn't
+        deliver stale alerts."""
+        self.enabled = bool(enabled and self.base_url and self.token)
+        if not self.enabled:
+            self._pending.clear()
 
     def _call(self, service, payload):
         """Raises RequestException if HA is unreachable or erroring (5xx).
@@ -236,5 +245,12 @@ class AlertDispatcher:
             self._ha_down_since = None
 
 
-monitor = ConnectorMonitor(ALERT_AFTER_MINUTES * 60)
+monitor = ConnectorMonitor(config.ALERT_AFTER_MINUTES * 60)
 dispatcher = AlertDispatcher(monitor)
+
+
+def apply_live_config():
+    """Called by main.py after a config reload: the alert threshold and the
+    on/off switch are live settings (HA_NOTIFY_SERVICE is read per message)."""
+    monitor.alert_after_seconds = config.ALERT_AFTER_MINUTES * 60
+    dispatcher.set_enabled(config.ALERTS_ENABLED)

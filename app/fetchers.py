@@ -12,16 +12,11 @@ import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+import config  # live settings are read as config.X (see config.DYNAMIC_CONFIG_VARS)
 from config import (
-    API_BUS_STOP_INFO_URL, API_KEY, BUS_API_URL, BUS_SERVICES_TO_TRACK,
-    BUS_STOP_CODE_A, CACHE_DURATION, GOOGLE_MAPS_API_KEY, HOME_ASSISTANT_API_URL,
-    HOME_ASSISTANT_AQI_CATEGORY_ENTITY, HOME_ASSISTANT_AQI_ENTITY,
-    HOME_ASSISTANT_SCHOOL_DAY_ENTITY, HOME_ASSISTANT_TOKEN,
-    HOME_ASSISTANT_WEATHER_ENTITY, HOME_ASSISTANT_WORKDAY_ENTITY,
-    HTTP_TIMEOUT_DEFAULT, HTTP_TIMEOUT_LONG, JOURNEY_DESTINATION,
-    JOURNEY_TIME_CACHE_DURATION, ONEMAP_API_KEY, ROUTING_API_PROVIDER,
-    SHOW_JOURNEY_TIME, STALE_DATA_MAX_AGE, TRAIN_API_URL, WEATHER_CACHE_DURATION,
-    WEATHER_LAT, WEATHER_LON,
+    API_BUS_STOP_INFO_URL, API_KEY, BUS_API_URL, BUS_STOP_CODE_A, GOOGLE_MAPS_API_KEY,
+    HOME_ASSISTANT_API_URL, HOME_ASSISTANT_TOKEN, HTTP_TIMEOUT_DEFAULT, HTTP_TIMEOUT_LONG,
+    ONEMAP_API_KEY, ROUTING_API_PROVIDER, TRAIN_API_URL,
 )
 from health import system_health
 
@@ -102,7 +97,8 @@ class DataCache:
     def __init__(self):
         self.cache = {}
 
-    def get(self, key, duration=CACHE_DURATION):
+    def get(self, key, duration=None):
+        duration = config.CACHE_DURATION if duration is None else duration
         if key in self.cache:
             data, timestamp = self.cache[key]
             if datetime.now() - timestamp < timedelta(seconds=duration):
@@ -164,13 +160,13 @@ def _stale_or_unavailable(cache_key, label):
     None deliberately means "the API is failing", which is distinct from a
     successful-but-empty response (no buses running is real data, rendered
     as an empty section, not an error)."""
-    stale = cache.get_stale(cache_key, max_age=STALE_DATA_MAX_AGE)
+    stale = cache.get_stale(cache_key, max_age=config.STALE_DATA_MAX_AGE)
     if stale is not None:
         data, age = stale
         logging.warning(f"Serving stale {label} data ({int(age)}s old) while the API is failing")
         return data
     logging.error(
-        f"No usable {label} data: API failing and nothing cached within {STALE_DATA_MAX_AGE}s "
+        f"No usable {label} data: API failing and nothing cached within {config.STALE_DATA_MAX_AGE}s "
         f"— the display will show an error for this section"
     )
     return None
@@ -492,7 +488,7 @@ def calculate_journey_times_with_api(bus_info, services_to_track):
     Returns:
         Dictionary mapping service_no to journey details
     """
-    if not SHOW_JOURNEY_TIME or not JOURNEY_DESTINATION:
+    if not config.SHOW_JOURNEY_TIME or not config.JOURNEY_DESTINATION:
         return {}
 
     # bus_info is None when the bus API is failing (see _stale_or_unavailable)
@@ -503,7 +499,7 @@ def calculate_journey_times_with_api(bus_info, services_to_track):
     # Journey cache keys embed the departure time, so old ones are
     # write-once garbage — prune them here rather than letting the dict
     # grow for the life of the process.
-    cache.prune(JOURNEY_TIME_CACHE_DURATION, prefix='journey_')
+    cache.prune(config.JOURNEY_TIME_CACHE_DURATION, prefix='journey_')
 
     # Get origin coordinates
     origin_coords = get_bus_stop_coordinates(BUS_STOP_CODE_A)
@@ -534,7 +530,7 @@ def calculate_journey_times_with_api(bus_info, services_to_track):
 
         # Check cache first (with longer duration for journey times)
         cache_key = f"journey_{service_no}_{departure_time.strftime('%H:%M')}"
-        cached_result = cache.get(cache_key, duration=JOURNEY_TIME_CACHE_DURATION)
+        cached_result = cache.get(cache_key, duration=config.JOURNEY_TIME_CACHE_DURATION)
 
         if cached_result:
             logging.debug(f"Using cached journey time for service {service_no}")
@@ -543,9 +539,9 @@ def calculate_journey_times_with_api(bus_info, services_to_track):
 
         # Call appropriate routing API
         if ROUTING_API_PROVIDER == 'google':
-            result = calculate_journey_time_google(origin_lat, origin_lon, JOURNEY_DESTINATION, departure_time)
+            result = calculate_journey_time_google(origin_lat, origin_lon, config.JOURNEY_DESTINATION, departure_time)
         else:  # onemap
-            result = calculate_journey_time_onemap(origin_lat, origin_lon, JOURNEY_DESTINATION, departure_time)
+            result = calculate_journey_time_onemap(origin_lat, origin_lon, config.JOURNEY_DESTINATION, departure_time)
 
         if result:
             # Add bus wait time to total
@@ -646,7 +642,7 @@ def _fetch_weather_ha():
         return None
 
     try:
-        data = _ha_state(HOME_ASSISTANT_WEATHER_ENTITY)
+        data = _ha_state(config.HOME_ASSISTANT_WEATHER_ENTITY)
         return {
             'temperature': data['attributes'].get('temperature'),
             'condition': data['state'],
@@ -664,8 +660,8 @@ def _fetch_weather_openmeteo():
     when Home Assistant is unconfigured or failing. No caching/backoff.
     Location: WEATHER_LAT/WEATHER_LON if set, else the bus stop's own
     coordinates. Returns the same dict shape as _fetch_weather_ha() or None."""
-    if WEATHER_LAT is not None and WEATHER_LON is not None:
-        lat, lon = WEATHER_LAT, WEATHER_LON
+    if config.WEATHER_LAT is not None and config.WEATHER_LON is not None:
+        lat, lon = config.WEATHER_LAT, config.WEATHER_LON
     else:
         coords = get_bus_stop_coordinates(BUS_STOP_CODE_A)
         if not coords:
@@ -705,19 +701,19 @@ def _fetch_aqi_ha():
     effort) its category ("Good"/"Moderate"/...). Returns
     {'aqi', 'aqi_label', 'aqi_category'} or None. No caching (get_weather()
     owns that, since air quality rides along inside the weather dict)."""
-    if not HOME_ASSISTANT_API_URL or not HOME_ASSISTANT_TOKEN or not HOME_ASSISTANT_AQI_ENTITY:
+    if not HOME_ASSISTANT_API_URL or not HOME_ASSISTANT_TOKEN or not config.HOME_ASSISTANT_AQI_ENTITY:
         return None
 
     try:
-        aqi = round(float(_ha_state(HOME_ASSISTANT_AQI_ENTITY)['state']))
+        aqi = round(float(_ha_state(config.HOME_ASSISTANT_AQI_ENTITY)['state']))
     except (requests.RequestException, KeyError, ValueError) as e:
         logging.warning(f"Error fetching AQI from Home Assistant: {e}")
         return None
 
     category = None
-    if HOME_ASSISTANT_AQI_CATEGORY_ENTITY:
+    if config.HOME_ASSISTANT_AQI_CATEGORY_ENTITY:
         try:
-            state = _ha_state(HOME_ASSISTANT_AQI_CATEGORY_ENTITY)['state']
+            state = _ha_state(config.HOME_ASSISTANT_AQI_CATEGORY_ENTITY)['state']
             if state not in ('unknown', 'unavailable', ''):
                 category = state
         except (requests.RequestException, KeyError) as e:
@@ -771,7 +767,7 @@ def get_weather(force_refresh=False):
         return stale[0] if stale else None
 
     if not force_refresh:
-        cached_data = cache.get(cache_key, duration=WEATHER_CACHE_DURATION)
+        cached_data = cache.get(cache_key, duration=config.WEATHER_CACHE_DURATION)
         if cached_data is not None:
             logging.debug("Using cached weather data")
             return cached_data
@@ -820,8 +816,8 @@ def get_day_type_sensors():
         return None, None
 
     try:
-        school_day_state = _ha_state(HOME_ASSISTANT_SCHOOL_DAY_ENTITY)['state']
-        workday_state = _ha_state(HOME_ASSISTANT_WORKDAY_ENTITY)['state']
+        school_day_state = _ha_state(config.HOME_ASSISTANT_SCHOOL_DAY_ENTITY)['state']
+        workday_state = _ha_state(config.HOME_ASSISTANT_WORKDAY_ENTITY)['state']
         system_health.record_api_call('day_type', success=True)
         return school_day_state, workday_state
     except (requests.RequestException, *_PARSE_ERRORS) as e:
@@ -847,7 +843,7 @@ def fetch_data_parallel(force_refresh=False):
 
     # Calculate journey times using API (done after bus data is fetched)
     journey_times = {}
-    if SHOW_JOURNEY_TIME and BUS_SERVICES_TO_TRACK:
-        journey_times = calculate_journey_times_with_api(bus_info, BUS_SERVICES_TO_TRACK)
+    if config.SHOW_JOURNEY_TIME and config.BUS_SERVICES_TO_TRACK:
+        journey_times = calculate_journey_times_with_api(bus_info, config.BUS_SERVICES_TO_TRACK)
 
     return bus_info, train_info, weather_info, journey_times

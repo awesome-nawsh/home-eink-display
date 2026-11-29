@@ -15,18 +15,16 @@ from datetime import datetime
 
 import config
 from config import (
-    BUS_NUMBER_FONT_SIZE, BUS_SERVICES_TO_TRACK, BUS_STOP_CODE_A, DAY_TYPE_FALLBACK,
-    DEBUG_SKIP_TIME_CHECK, HOME_ASSISTANT_DASHBOARD_URL, HOME_ASSISTANT_ENABLED,
-    JOURNEY_DESTINATION, MQTT_ENABLED,
-    ROUTING_API_PROVIDER, SCHEDULE_CONFIG_PATH, SHOW_JOURNEY_TIME, SLEEP_HOUR,
-    SLEEP_INTERVAL, STATUS_FILE_PATH, WAKE_HOUR, WAKE_INTERVAL,
+    BUS_NUMBER_FONT_SIZE, BUS_STOP_CODE_A, DEBUG_SKIP_TIME_CHECK,
+    HOME_ASSISTANT_DASHBOARD_URL, HOME_ASSISTANT_ENABLED, MQTT_ENABLED,
+    ROUTING_API_PROVIDER, SCHEDULE_CONFIG_PATH, SLEEP_HOUR, STATUS_FILE_PATH, WAKE_HOUR,
     config_reload_requested, refresh_requested, validate_configuration,
 )
 import alerts
 from health import system_health, sd_notify
 from fetchers import cache, fetch_data_parallel, http_session, get_day_type_sensors, get_weather
 from mqtt_client import MQTTClient
-from render.common import DisplayManager, get_font
+from render.common import DisplayManager, apply_live_font, get_font
 from render.bus_train import display_combined_view
 from render.debug_screen import display_debug_screen
 from render.ha_screen import display_ha_screen
@@ -41,6 +39,17 @@ from waveshare_epd import epd7in5b_V2
 import pigpio  # noqa: F401 — GPIO backend used transitively by the waveshare driver; imported
                 # here (as in the pre-split main.py) so a missing/broken pigpio
                 # install fails fast at startup rather than deep inside epd.init().
+
+# Live settings whose change makes cached fetch results wrong (they came from
+# the old entity, location or destination), so a reload clears the cache.
+REFETCH_ON_CHANGE = {
+    'HOME_ASSISTANT_WEATHER_ENTITY', 'HOME_ASSISTANT_AQI_ENTITY',
+    'HOME_ASSISTANT_AQI_CATEGORY_ENTITY', 'WEATHER_LAT', 'WEATHER_LON',
+    'SHOW_JOURNEY_TIME', 'BUS_SERVICES_TO_TRACK', 'JOURNEY_DESTINATION',
+}
+# ...and those that change what's drawn, so the current screen redraws at
+# once. A log level or interval change doesn't flash the panel.
+REDRAW_ON_CHANGE = REFETCH_ON_CHANGE | {'DISPLAY_FONT', 'JOURNEY_DESTINATION_SHORT'}
 
 # ============================================================================
 # CLEANUP AND SIGNAL HANDLING
@@ -130,12 +139,12 @@ def main():
             return 1
 
         # Log journey configuration
-        if SHOW_JOURNEY_TIME:
+        if config.SHOW_JOURNEY_TIME:
             logging.info("Journey Time Tracking ENABLED")
             logging.info(f"  Routing API: {ROUTING_API_PROVIDER.upper()}")
             logging.info(f"  Origin: Bus stop {BUS_STOP_CODE_A}")
-            logging.info(f"  Destination: {JOURNEY_DESTINATION}")
-            logging.info(f"  Tracking services: {', '.join(BUS_SERVICES_TO_TRACK)}")
+            logging.info(f"  Destination: {config.JOURNEY_DESTINATION}")
+            logging.info(f"  Tracking services: {', '.join(config.BUS_SERVICES_TO_TRACK)}")
         else:
             logging.info("Journey time tracking DISABLED")
 
@@ -200,17 +209,22 @@ def main():
                     epd.Clear()
                     is_epd_asleep = False
 
-            # Dynamic (no-restart) config reload — deliberately scoped to just
-            # the schedule and FORCE_SCREEN (config.DYNAMIC_CONFIG_VARS).
-            # Everything else still needs a real restart (Phase 3's
-            # /api/restart). The MQTT config_reload topic is the fast path;
-            # the mtime checks are the backstop for edits made directly on
-            # disk (e.g. over SSH) without going through the web UI.
+            # Dynamic (no-restart) config reload: the schedule plus the live
+            # settings in config.DYNAMIC_CONFIG_VARS. Everything else still
+            # needs a real restart (/api/restart). The MQTT config_reload
+            # topic is the fast path; the mtime checks are the backstop for
+            # edits made directly on disk (e.g. over SSH).
             schedule_changed, schedule_mtime = has_changed(SCHEDULE_CONFIG_PATH, schedule_mtime)
             env_changed, env_mtime = has_changed(config.ENV_FILE_PATH, env_mtime)
 
             if config_reload_requested.is_set() or env_changed:
-                config.reload_dynamic_vars()
+                changed = config.reload_dynamic_vars()
+                apply_live_font()
+                alerts.apply_live_config()
+                if changed & REFETCH_ON_CHANGE:
+                    cache.clear()  # cached weather/journeys came from the old entity/destination
+                if changed & REDRAW_ON_CHANGE:
+                    active_screen = None  # redraw now, with the new settings
 
             if config_reload_requested.is_set() or schedule_changed:
                 schedule = load_schedule_and_log_overlaps(SCHEDULE_CONFIG_PATH)
@@ -227,13 +241,13 @@ def main():
 
                 stats_counter = run_bus_train_tick(display_mgr, default_font, mqtt_client,
                                                    manual_refresh, stats_counter)
-                time.sleep(WAKE_INTERVAL)
+                time.sleep(config.WAKE_INTERVAL)
                 continue
 
             if config.FORCE_SCREEN:  # dotted access — sees live updates from reload_dynamic_vars()
                 screen_name = config.FORCE_SCREEN
             else:
-                day_type = resolve_todays_day_type(day_type_cache, get_day_type_sensors, DAY_TYPE_FALLBACK)
+                day_type = resolve_todays_day_type(day_type_cache, get_day_type_sensors, config.DAY_TYPE_FALLBACK)
                 screen_name = resolve_active_screen(schedule, day_type, datetime.now())
                 # With Home Assistant switched off there's no dashboard to
                 # fetch, so its window falls through like a disabled ha_screen
@@ -264,7 +278,7 @@ def main():
                 # sleep_screen is the ultimate override — like ha_screen, it
                 # skips fetch_data_parallel() entirely while active (no
                 # LTA/weather polling).
-                time.sleep(SLEEP_INTERVAL)
+                time.sleep(config.SLEEP_INTERVAL)
                 continue
 
             if screen_name == "ha_screen":
@@ -290,7 +304,7 @@ def main():
                 # ha_screen deliberately skips fetch_data_parallel() entirely
                 # while active — no LTA/weather polling until the schedule
                 # exits this window or a manual refresh forces a redraw.
-                time.sleep(SLEEP_INTERVAL)
+                time.sleep(config.SLEEP_INTERVAL)
                 continue
 
             if is_epd_asleep:
@@ -320,7 +334,7 @@ def main():
 
                 active_screen = "daytime_screen"
 
-            time.sleep(WAKE_INTERVAL)
+            time.sleep(config.WAKE_INTERVAL)
 
     except IOError as e:
         logging.error(f"IO Error: {e}")

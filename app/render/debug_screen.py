@@ -3,14 +3,12 @@ Shown once at boot when DEBUG_SKIP_TIME_CHECK=true."""
 import logging
 import time
 
+import config  # live settings are read as config.X
 from config import (
-    BOTTOM_FONT_SIZE, BUS_SERVICES_TO_TRACK, BUS_STOP_CODE_A, CACHE_DURATION,
-    COLUMN_OFFSET, DAY_TYPE_FALLBACK, DIVIDER_WIDTH, FONT_HEADER, HEADER_A,
-    HEADER_ICON_X, HEADER_ICON_Y, JOURNEY_DESTINATION, JOURNEY_TIME_CACHE_DURATION,
-    LOG_LEVEL, MQTT_BROKER, MQTT_ENABLED, ROUTING_API_PROVIDER,
-    SCHEDULE_CONFIG_PATH, SCREEN_HEIGHT, SCREEN_MARGIN, SCREEN_WIDTH,
-    SHOW_JOURNEY_TIME, SLEEP_HOUR, SLEEP_INTERVAL, WAKE_HOUR, WAKE_INTERVAL,
-    WEATHER_CACHE_DURATION,
+    BOTTOM_FONT_SIZE, BUS_STOP_CODE_A, COLUMN_OFFSET, DIVIDER_WIDTH, FONT_HEADER,
+    HEADER_A, HEADER_ICON_X, HEADER_ICON_Y, MQTT_BROKER, MQTT_ENABLED,
+    ROUTING_API_PROVIDER, SCHEDULE_CONFIG_PATH, SCREEN_HEIGHT, SCREEN_MARGIN,
+    SCREEN_WIDTH, SLEEP_HOUR, WAKE_HOUR,
 )
 from scheduler import load_schedule_config, SCREEN_NAMES
 from render.common import get_font, get_font_bold, draw_mdi_icon, MDI
@@ -30,7 +28,7 @@ def display_debug_screen(display_mgr, boot_time):
         # only for this dev-only screen, never at module import time.
         from fetchers import get_day_type_sensors
         from day_type import day_type_cache, resolve_todays_day_type
-        day_type = resolve_todays_day_type(day_type_cache, get_day_type_sensors, DAY_TYPE_FALLBACK)
+        day_type = resolve_todays_day_type(day_type_cache, get_day_type_sensors, config.DAY_TYPE_FALLBACK)
     except Exception as e:
         day_type = f"error ({e})"
 
@@ -45,29 +43,29 @@ def display_debug_screen(display_mgr, boot_time):
 
     left_vars = [
         f"Boot: {boot_time}",
-        f"Log: {LOG_LEVEL}",
+        f"Log: {config.LOG_LEVEL}",
         "",
         f"Origin: {BUS_STOP_CODE_A}",
         f"Name: {HEADER_A[:25]}",
         "",
-        f"Journey: {'On' if SHOW_JOURNEY_TIME else 'Off'}",
-        f"Dest: {JOURNEY_DESTINATION[:22]}" if JOURNEY_DESTINATION else "Dest: Not Set",
+        f"Journey: {'On' if config.SHOW_JOURNEY_TIME else 'Off'}",
+        f"Dest: {config.JOURNEY_DESTINATION[:22]}" if config.JOURNEY_DESTINATION else "Dest: Not Set",
         f"API: {ROUTING_API_PROVIDER.upper()}",
-        f"Track: {','.join(BUS_SERVICES_TO_TRACK[:3])}" if BUS_SERVICES_TO_TRACK else "Track: None",
+        f"Track: {','.join(config.BUS_SERVICES_TO_TRACK[:3])}" if config.BUS_SERVICES_TO_TRACK else "Track: None",
         "",
         f"Day type: {day_type}",
     ]
 
     right_vars = [
-        f"Wake Int: {WAKE_INTERVAL}s",
-        f"Sleep Int: {SLEEP_INTERVAL}s",
+        f"Wake Int: {config.WAKE_INTERVAL}s",
+        f"Sleep Int: {config.SLEEP_INTERVAL}s",
         "",
         f"MQTT: {'On' if MQTT_ENABLED else 'Off'}",
         f"Broker: {MQTT_BROKER}" if MQTT_ENABLED else "",
         "",
-        f"Cache: {CACHE_DURATION}s",
-        f"Weather: {WEATHER_CACHE_DURATION}s",
-        f"Journey: {JOURNEY_TIME_CACHE_DURATION}s",
+        f"Cache: {config.CACHE_DURATION}s",
+        f"Weather: {config.WEATHER_CACHE_DURATION}s",
+        f"Journey: {config.JOURNEY_TIME_CACHE_DURATION}s",
         "",
         "Schedule:",
     ] + [

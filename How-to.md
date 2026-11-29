@@ -152,7 +152,7 @@ sudo systemctl enable --now web_config
 
 Visit `http://<pi-ip>:5000` and log in with `WEB_CONFIG_USERNAME` (default `admin`) and the password you hashed in step 4.
 
-To let the panel's "Restart Service" button actually restart `bus_display` (needed for most `.env` changes to take effect — config is only loaded once at process start; the schedule and `FORCE_SCREEN` are the exception, see below), it needs a one-time passwordless-sudo entry:
+To let the panel's "Restart Service" button actually restart `bus_display` (needed for the `.env` changes that don't apply live. Fields marked **applies live** in the web panel, and the schedule, are the exception; see below), it needs a one-time passwordless-sudo entry:
 
 ```bash
 sudo cp systemd/bus_display_restart.sudoers.example /etc/sudoers.d/bus_display_restart
@@ -172,7 +172,7 @@ sudo visudo -c
 ## 8. Verify it's actually working
 
 - `journalctl -u bus_display -f` — confirm clean startup, no import errors, real API calls succeeding (not 404s).
-- Set `FORCE_SCREEN=<screen_name>` in `.env` (one of `sleep_screen`, `bus_train_screen`, `daytime_screen`, `ha_screen`) to force any screen on demand, without waiting for its schedule window. Since Phase 4, this and the schedule (`schedule_config.json`) apply live within moments — no restart needed — whether you edit them via the web UI (which pings the running service automatically) or directly in the files over SSH (picked up by a background file-change check). Clear it (`FORCE_SCREEN=`) once you're done testing. Everything else in `.env` still needs a restart.
+- Set `FORCE_SCREEN=<screen_name>` in `.env` (one of `sleep_screen`, `bus_train_screen`, `daytime_screen`, `ha_screen`) to force any screen on demand, without waiting for its schedule window. This, the schedule (`schedule_config.json`) and every other setting marked **applies live** in the web panel (`(live)` in `.env.example`) take effect within moments, with no restart needed. That's true whether you edit them via the web UI, which pings the running service automatically, or directly in the files over SSH, where a background file-change check picks them up. Day-type sensor and fallback changes apply from the next day. Clear `FORCE_SCREEN` (`FORCE_SCREEN=`) once you're done testing. Other settings (credentials, URLs, MQTT broker, routing provider, the Home Assistant on/off switch) still need a restart.
 - If you want to preview layout changes without touching the Pi at all, `python3 tools/preview_render.py --screen <combined|debug|daytime|sleep|boot>` renders any of the local screens to a PNG on your own machine (needs `Pillow`/`python-dotenv` installed locally) — it can't preview `ha_screen`, since that one fetches a live HA dashboard screenshot. To try out a layout change before coding it, open `tools/layout_editor.html` in a browser (straight from disk): drag/resize the elements of any screen and export the coordinates. After changing a layout constant in `app/config.py`, run `python3 tools/sync_layout.py` so the editor follows (the test suite fails until you do).
 
 ## 9. Get alerted in Home Assistant when something breaks (optional)
@@ -184,9 +184,9 @@ If Home Assistant is configured (`HOME_ASSISTANT_API_URL`/`HOME_ASSISTANT_TOKEN`
 - **Push to your phone:** set `HA_NOTIFY_SERVICE` to a notify service, e.g. `mobile_app_my_phone`. To find yours, open HA → Developer Tools → Actions and search for `notify.`.
 - **If Home Assistant itself is down**, alerts wait and are sent once it's back, followed by a "Home Assistant was unreachable from … to …" note.
 - **Connectors are only checked while their screen is showing.** A bus outage starts and ends with the bus window: it's noticed while the bus screen is up, and the recovered message comes the next time the bus screen fetches successfully.
-- Turn it off with `ALERTS_ENABLED=false`. All three settings are under **Alerts** in the web panel's **Home Assistant** card, and need a restart to apply.
+- Turn it off with `ALERTS_ENABLED=false`. All three settings are under **Alerts** in the web panel's **Home Assistant** card, and apply live (no restart needed).
 
-**Test it** (about 5 minutes): on the web panel set Force Screen to *Bus & Train* and Alert after to `1`, set `API_BUS_URL` to `https://invalid.example` (Advanced card), save and Restart Service. Within about 2–3 minutes an "LTA bus arrivals failing" notification should appear in HA. Put `API_BUS_URL` back, restart, and it changes to "recovered". Then clear Force Screen and set Alert after back to `10`.
+**Test it** (about 5 minutes): on the web panel set Force Screen to *Bus & Train* and Alert after to `1`, set `API_BUS_URL` to `https://invalid.example` (Advanced card), save and Restart Service (the URL change needs the restart). Within about 2–3 minutes an "LTA bus arrivals failing" notification should appear in HA. Put `API_BUS_URL` back, restart, and it changes to "recovered". Then clear Force Screen and set Alert after back to `10`.
 
 ---
 

@@ -1,24 +1,24 @@
 """Environment configuration, layout constants, and startup validation.
 
-Every other module imports from here (explicit ``from config import (...)``
-lists)
-rather than reading os.getenv() directly, so there is exactly one place that
-owns the process's configuration. Values are loaded once at import time and
-generally require a process restart to pick up changes — except the small
-allowlist in DYNAMIC_CONFIG_VARS (currently just FORCE_SCREEN), which
-reload_dynamic_vars() can refresh live. See main.py's loop for how that's
-triggered (MQTT config_reload topic + a .env mtime-poll backstop). Retrofitting
-every variable to be dynamically reloadable would mean every read site across
-the codebase doing a dotted config.SOMEVAR lookup instead of a bare imported
-name — a large, invasive rewrite not worth it for variables nobody's asked to
-change without a restart (see design.md).
+Every other module imports from here rather than reading os.getenv()
+directly, so there is exactly one place that owns the process's
+configuration. Most values are loaded once at import time and need a process
+restart to pick up changes (explicit ``from config import (...)`` lists).
+
+The exception is DYNAMIC_CONFIG_VARS ("live" settings): all read in one
+place, _read_dynamic(), which reload_dynamic_vars() re-runs when main.py's
+loop sees the MQTT config_reload topic or a .env change. ``from config import
+X`` copies a value at import time, so live settings must be read as a dotted
+``config.X`` at the point of use — tests/test_live_config.py fails if any
+module imports one by name. Credentials, URLs, the MQTT broker, the routing
+provider and HOME_ASSISTANT_ENABLED stay restart-only (see design.md §15).
 """
 import sys
 import os
 import threading
 import logging
 from datetime import datetime
-from dotenv import load_dotenv
+from dotenv import dotenv_values, load_dotenv
 
 import defaults
 from scheduler import SCREEN_NAMES  # FORCE_SCREEN validation below; scheduler.py has
@@ -36,12 +36,9 @@ libdir = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__)
 if os.path.exists(libdir):
     sys.path.append(libdir)
 
-# Configure logging based on environment variable
-LOG_LEVEL = os.getenv('LOG_LEVEL', 'INFO').upper()
-logging.basicConfig(
-    level=getattr(logging, LOG_LEVEL, logging.INFO),
-    format='%(asctime)s - %(levelname)s - %(message)s'
-)
+# Logging format; the level is LOG_LEVEL, a live setting applied by
+# _read_dynamic() below (and again on every reload).
+logging.basicConfig(format='%(asctime)s - %(levelname)s - %(message)s')
 
 # Secrets-at-rest encryption key. Protects .env values viewed/shared/committed
 # in isolation — NOT a defense against full filesystem access to this device,
@@ -86,11 +83,7 @@ FONT_SECTION = 20    # weather header (bold) / train body font size
 FONT_HEADER = 28     # bold section title font size: bus/train headers, DEBUG MODE
 FONT_CLOCK = 64      # daytime_screen word clock ("Quarter past eleven" must fit 800px)
 
-# Display typeface — a friendly name from render/common.py's FONT_REGISTRY
-# ('Atkinson Regular'/'Atkinson Medium'/'Atkinson SemiBold'/'Inter'/
-# 'IBM Plex Sans'/'Noto Sans'). Unknown names fall back to Atkinson Regular
-# with a logged warning. Restart-required, like most .env values.
-DISPLAY_FONT = os.getenv('DISPLAY_FONT', 'Atkinson Regular')
+# The display typeface, DISPLAY_FONT, is a live setting — see _read_dynamic().
 
 # Header layout (shared by the boot screen, main view, and debug screen)
 HEADER_ICON_X = 15
@@ -153,43 +146,31 @@ API_BUS_STOP_INFO_URL = os.getenv('API_BUS_STOP_INFO_URL') or 'https://datamall2
 HEADER_A = os.getenv('A_HEADER', 'Bus Stop')
 BUS_STOP_CODE_A = os.getenv('BUS_STOP_CODE_A')
 
-# Journey Time Configuration - Simplified with API
-SHOW_JOURNEY_TIME = os.getenv('SHOW_JOURNEY_TIME', 'false').lower() == 'true'
-BUS_SERVICES_TO_TRACK = [s.strip() for s in os.getenv('BUS_SERVICES_TO_TRACK', '').split(',') if s.strip()]
-JOURNEY_DESTINATION = os.getenv('JOURNEY_DESTINATION', '')  # e.g., "School Name, Singapore" or "123 Main St"
-JOURNEY_DESTINATION_SHORT = os.getenv('JOURNEY_DESTINATION_SHORT')  # Short name for display (optional)
+# Journey settings (SHOW_JOURNEY_TIME, BUS_SERVICES_TO_TRACK,
+# JOURNEY_DESTINATION[_SHORT], JOURNEY_TIME_CACHE_DURATION) are live — see
+# _read_dynamic(). The routing provider and its keys stay restart-only.
 
 # Routing API Configuration
 ROUTING_API_PROVIDER = os.getenv('ROUTING_API_PROVIDER', 'onemap').lower()  # 'onemap' or 'google'
 GOOGLE_MAPS_API_KEY = decrypt_value(os.getenv('GOOGLE_MAPS_API_KEY'), _secrets_key)  # Required if using Google
 ONEMAP_API_KEY = decrypt_value(os.getenv('ONEMAP_API_KEY'), _secrets_key)  # Optional for OneMap
 
-# Journey time cache (longer duration since routes don't change often)
-JOURNEY_TIME_CACHE_DURATION = int(os.getenv('JOURNEY_TIME_CACHE_DURATION', '1800'))  # 30 minutes default
-
 # Legacy wake/sleep hours — no longer read directly by main.py's loop (see
 # scheduler.py), kept only as the migration-fallback input to
 # default_schedule_from_env() when schedule_config.json is absent.
 WAKE_HOUR = int(os.getenv('WAKE_HOUR', defaults.WAKE_HOUR))
 SLEEP_HOUR = int(os.getenv('SLEEP_HOUR', defaults.SLEEP_HOUR))
-WAKE_INTERVAL = int(os.getenv('WAKE_INTERVAL', '30'))
-SLEEP_INTERVAL = int(os.getenv('SLEEP_INTERVAL', '300'))
 DEBUG_SKIP_TIME_CHECK = os.getenv('DEBUG_SKIP_TIME_CHECK', 'false').lower() == 'true'
 
-# Four-screen scheduler (schedule_config.json) and day-type resolution
-HOME_ASSISTANT_SCHOOL_DAY_ENTITY = os.getenv('HOME_ASSISTANT_SCHOOL_DAY_ENTITY', 'binary_sensor.school_day')
-HOME_ASSISTANT_WORKDAY_ENTITY = os.getenv('HOME_ASSISTANT_WORKDAY_ENTITY', 'binary_sensor.workday_sensor')
-DAY_TYPE_FALLBACK = os.getenv('DAY_TYPE_FALLBACK', 'work_day')
+# Four-screen scheduler (schedule_config.json). The day-type entities and
+# DAY_TYPE_FALLBACK are live settings — see _read_dynamic().
 SCHEDULE_CONFIG_PATH = os.getenv('SCHEDULE_CONFIG_PATH', defaults.SCHEDULE_CONFIG_PATH)
 
 # Testing override: force a specific screen regardless of schedule/day-type
 # (one of scheduler.SCREEN_NAMES, or unset/empty for normal resolution).
 # Intended for verifying a screen renders correctly on real hardware without
 # waiting for its schedule window or day-type to naturally occur — not meant
-# to be left set in production. This is the one variable in
-# DYNAMIC_CONFIG_VARS: main.py reads it via a dotted config.FORCE_SCREEN
-# lookup each loop tick (not a bare imported name) specifically so
-# reload_dynamic_vars() can update it live, without a process restart.
+# to be left set in production. A live setting (see _read_dynamic()).
 def _resolve_force_screen(raw_value):
     """Pure. Validates a raw FORCE_SCREEN string against scheduler.SCREEN_NAMES.
     Returns the valid screen name, or None (unset/empty/invalid). Invalid
@@ -207,25 +188,6 @@ def _resolve_force_screen(raw_value):
     return raw_value
 
 
-FORCE_SCREEN = _resolve_force_screen(os.getenv('FORCE_SCREEN', ''))
-
-# Dynamic (no-restart) config reload — see module docstring. A small,
-# deliberate allowlist, not "everything" — see design.md for why.
-DYNAMIC_CONFIG_VARS = ('FORCE_SCREEN',)
-config_reload_requested = threading.Event()
-
-
-def reload_dynamic_vars():
-    """Re-reads .env and refreshes DYNAMIC_CONFIG_VARS in place (mutates this
-    module's own globals via `global`, so any dotted config.FORCE_SCREEN
-    lookup elsewhere sees the update immediately). Triggered by main.py on
-    the MQTT config_reload topic or a .env mtime change — see main.py's loop.
-    """
-    global FORCE_SCREEN
-    load_dotenv(ENV_FILE_PATH, override=True)
-    FORCE_SCREEN = _resolve_force_screen(os.getenv('FORCE_SCREEN', ''))
-    logging.info(f"Dynamic config reloaded: FORCE_SCREEN={FORCE_SCREEN}")
-
 # Where main.py drops its per-tick health/status JSON for web_config.py's
 # /api/status to read (separate processes — a small file is the shared
 # channel). Default under /tmp: rewritten every loop tick, so keeping it off
@@ -241,7 +203,6 @@ INTERNET_CHECK_URL = os.getenv('INTERNET_CHECK_URL', 'https://www.google.com/gen
 # .env.example used to show) is stripped — the code appends /api/... itself.
 HOME_ASSISTANT_API_URL = (os.getenv('HOME_ASSISTANT_API_URL') or '').rstrip('/').removesuffix('/api') or None
 HOME_ASSISTANT_TOKEN = decrypt_value(os.getenv('HOME_ASSISTANT_TOKEN'), _secrets_key)
-HOME_ASSISTANT_WEATHER_ENTITY = os.getenv('HOME_ASSISTANT_WEATHER_ENTITY', 'weather.home')
 
 
 def _parse_lat_lon(lat_raw, lon_raw):
@@ -259,15 +220,6 @@ def _parse_lat_lon(lat_raw, lon_raw):
         return None, None
 
 
-# Optional explicit location for the Open-Meteo weather fallback; when unset,
-# the bus stop's own coordinates (already fetched for journey times) are used.
-WEATHER_LAT, WEATHER_LON = _parse_lat_lon(os.getenv('WEATHER_LAT'), os.getenv('WEATHER_LON'))
-
-# Air quality: HA sensors first (hourly AQI value + optional category), then
-# NEA's public 24h PSI as the no-HA fallback. Set the AQI entity to empty to
-# skip straight to the PSI.
-HOME_ASSISTANT_AQI_ENTITY = os.getenv('HOME_ASSISTANT_AQI_ENTITY', 'sensor.aqi_hourly_average')
-HOME_ASSISTANT_AQI_CATEGORY_ENTITY = os.getenv('HOME_ASSISTANT_AQI_CATEGORY_ENTITY', 'sensor.aqi_category')
 # HOME_ASSISTANT_DASHBOARD_URL is the ha_screen image source (renamed from
 # "sleep screen" now that it's shown per its own schedule entry, not tied to
 # WAKE_HOUR/SLEEP_HOUR). HOME_ASSISTANT_SLEEP_URL is read as a fallback so
@@ -313,22 +265,127 @@ MQTT_TOPIC_REFRESH = os.getenv('MQTT_TOPIC_REFRESH', defaults.MQTT_TOPIC_REFRESH
 MQTT_TOPIC_STATUS = os.getenv('MQTT_TOPIC_STATUS', defaults.MQTT_TOPIC_STATUS)
 MQTT_TOPIC_CONFIG_RELOAD = os.getenv('MQTT_TOPIC_CONFIG_RELOAD', defaults.MQTT_TOPIC_CONFIG_RELOAD)
 
-# Home Assistant alerts (alerts.py): a notification in HA when a connector
-# keeps failing, and again when it recovers. Needs HOME_ASSISTANT_API_URL/
-# TOKEN. HA_NOTIFY_SERVICE optionally also pushes via a notify service, e.g.
-# mobile_app_my_phone (a leading 'notify.' is accepted and dropped).
-ALERTS_ENABLED = os.getenv('ALERTS_ENABLED', 'true').lower() == 'true'
-ALERT_AFTER_MINUTES = int(os.getenv('ALERT_AFTER_MINUTES', '10'))
-HA_NOTIFY_SERVICE = (os.getenv('HA_NOTIFY_SERVICE') or '').strip().removeprefix('notify.')
+# ============================================================================
+# LIVE SETTINGS (applied without a restart)
+# ============================================================================
+def _int_env(name, default):
+    """An int from the environment; a blank or garbled value logs a warning
+    and uses the default, so a typo saved from the web panel can't crash a
+    live reload (or startup)."""
+    raw = (os.getenv(name) or '').strip()
+    try:
+        return int(raw) if raw else default
+    except ValueError:
+        logging.warning(f"{name}={raw!r} is not a whole number - using {default}")
+        return default
 
-# Cache duration
-CACHE_DURATION = int(os.getenv('CACHE_DURATION', '20'))
-WEATHER_CACHE_DURATION = int(os.getenv('WEATHER_CACHE_DURATION', '1800'))
-# How long the bus/train fetchers may keep serving last-known-good data past
-# its normal TTL while the LTA API is failing, before giving up and showing
-# an explicit "data unavailable" error on screen instead. A genuinely empty
-# API response (no buses running) is NOT an error and renders as blank.
-STALE_DATA_MAX_AGE = int(os.getenv('STALE_DATA_MAX_AGE', '600'))
+
+DYNAMIC_CONFIG_VARS = (
+    # Display & logging
+    'LOG_LEVEL', 'DISPLAY_FONT',
+    # Timing & caching
+    'WAKE_INTERVAL', 'SLEEP_INTERVAL', 'CACHE_DURATION', 'WEATHER_CACHE_DURATION',
+    'JOURNEY_TIME_CACHE_DURATION', 'STALE_DATA_MAX_AGE',
+    # Home Assistant alerts
+    'ALERTS_ENABLED', 'ALERT_AFTER_MINUTES', 'HA_NOTIFY_SERVICE',
+    # Entities & journey (the day-type ones apply from the next day: day-type
+    # is resolved once per calendar day, see day_type.py)
+    'HOME_ASSISTANT_WEATHER_ENTITY', 'HOME_ASSISTANT_AQI_ENTITY',
+    'HOME_ASSISTANT_AQI_CATEGORY_ENTITY', 'WEATHER_LAT', 'WEATHER_LON',
+    'HOME_ASSISTANT_SCHOOL_DAY_ENTITY', 'HOME_ASSISTANT_WORKDAY_ENTITY', 'DAY_TYPE_FALLBACK',
+    'SHOW_JOURNEY_TIME', 'BUS_SERVICES_TO_TRACK', 'JOURNEY_DESTINATION',
+    'JOURNEY_DESTINATION_SHORT',
+    # Testing
+    'FORCE_SCREEN',
+)
+config_reload_requested = threading.Event()
+
+
+def _read_dynamic():
+    """The one place every DYNAMIC_CONFIG_VARS value is read from the
+    environment, into this module's globals (so dotted config.X lookups
+    elsewhere see a new value at once). Run at import and by
+    reload_dynamic_vars(). Returns the names whose value changed."""
+    global LOG_LEVEL, DISPLAY_FONT
+    global WAKE_INTERVAL, SLEEP_INTERVAL, CACHE_DURATION, WEATHER_CACHE_DURATION
+    global JOURNEY_TIME_CACHE_DURATION, STALE_DATA_MAX_AGE
+    global ALERTS_ENABLED, ALERT_AFTER_MINUTES, HA_NOTIFY_SERVICE
+    global HOME_ASSISTANT_WEATHER_ENTITY, HOME_ASSISTANT_AQI_ENTITY
+    global HOME_ASSISTANT_AQI_CATEGORY_ENTITY, WEATHER_LAT, WEATHER_LON
+    global HOME_ASSISTANT_SCHOOL_DAY_ENTITY, HOME_ASSISTANT_WORKDAY_ENTITY, DAY_TYPE_FALLBACK
+    global SHOW_JOURNEY_TIME, BUS_SERVICES_TO_TRACK, JOURNEY_DESTINATION
+    global JOURNEY_DESTINATION_SHORT, FORCE_SCREEN
+    before = {name: globals().get(name) for name in DYNAMIC_CONFIG_VARS}
+
+    LOG_LEVEL = (os.getenv('LOG_LEVEL') or 'INFO').upper()
+    logging.getLogger().setLevel(getattr(logging, LOG_LEVEL, logging.INFO))
+    # A friendly name from render/common.py's FONT_REGISTRY; unknown names
+    # fall back to Atkinson Regular with a logged warning.
+    DISPLAY_FONT = os.getenv('DISPLAY_FONT') or 'Atkinson Regular'
+
+    WAKE_INTERVAL = _int_env('WAKE_INTERVAL', 30)
+    SLEEP_INTERVAL = _int_env('SLEEP_INTERVAL', 300)
+    CACHE_DURATION = _int_env('CACHE_DURATION', 20)
+    WEATHER_CACHE_DURATION = _int_env('WEATHER_CACHE_DURATION', 1800)
+    # Longer than the others, since routes don't change often
+    JOURNEY_TIME_CACHE_DURATION = _int_env('JOURNEY_TIME_CACHE_DURATION', 1800)
+    # How long the bus/train fetchers may keep serving last-known-good data
+    # past its normal TTL while the LTA API is failing, before showing an
+    # explicit "data unavailable" error. A genuinely empty API response (no
+    # buses running) is NOT an error and renders as blank.
+    STALE_DATA_MAX_AGE = _int_env('STALE_DATA_MAX_AGE', 600)
+
+    # Home Assistant alerts (alerts.py): a notification in HA when a
+    # connector keeps failing, and again when it recovers. Needs
+    # HOME_ASSISTANT_API_URL/TOKEN. HA_NOTIFY_SERVICE optionally also pushes
+    # via a notify service, e.g. mobile_app_my_phone (a leading 'notify.' is
+    # accepted and dropped).
+    ALERTS_ENABLED = (os.getenv('ALERTS_ENABLED') or 'true').lower() == 'true'
+    ALERT_AFTER_MINUTES = max(_int_env('ALERT_AFTER_MINUTES', 10), 1)
+    HA_NOTIFY_SERVICE = (os.getenv('HA_NOTIFY_SERVICE') or '').strip().removeprefix('notify.')
+
+    HOME_ASSISTANT_WEATHER_ENTITY = os.getenv('HOME_ASSISTANT_WEATHER_ENTITY', 'weather.home')
+    # Air quality: HA sensors first (hourly AQI value + optional category),
+    # then NEA's public 24h PSI as the no-HA fallback. Set the AQI entity to
+    # empty to skip straight to the PSI.
+    HOME_ASSISTANT_AQI_ENTITY = os.getenv('HOME_ASSISTANT_AQI_ENTITY', 'sensor.aqi_hourly_average')
+    HOME_ASSISTANT_AQI_CATEGORY_ENTITY = os.getenv('HOME_ASSISTANT_AQI_CATEGORY_ENTITY', 'sensor.aqi_category')
+    # Optional explicit location for the Open-Meteo weather fallback; when
+    # unset, the bus stop's own coordinates are used.
+    WEATHER_LAT, WEATHER_LON = _parse_lat_lon(os.getenv('WEATHER_LAT'), os.getenv('WEATHER_LON'))
+    HOME_ASSISTANT_SCHOOL_DAY_ENTITY = os.getenv('HOME_ASSISTANT_SCHOOL_DAY_ENTITY', 'binary_sensor.school_day')
+    HOME_ASSISTANT_WORKDAY_ENTITY = os.getenv('HOME_ASSISTANT_WORKDAY_ENTITY', 'binary_sensor.workday_sensor')
+    DAY_TYPE_FALLBACK = os.getenv('DAY_TYPE_FALLBACK') or 'work_day'
+
+    SHOW_JOURNEY_TIME = (os.getenv('SHOW_JOURNEY_TIME') or 'false').lower() == 'true'
+    BUS_SERVICES_TO_TRACK = [s.strip() for s in os.getenv('BUS_SERVICES_TO_TRACK', '').split(',') if s.strip()]
+    JOURNEY_DESTINATION = os.getenv('JOURNEY_DESTINATION', '')  # e.g. "School Name, Singapore"
+    JOURNEY_DESTINATION_SHORT = os.getenv('JOURNEY_DESTINATION_SHORT')  # short display name (optional)
+
+    FORCE_SCREEN = _resolve_force_screen(os.getenv('FORCE_SCREEN', ''))
+
+    return {name for name in DYNAMIC_CONFIG_VARS if globals()[name] != before[name]}
+
+
+_read_dynamic()
+
+
+def reload_dynamic_vars():
+    """Re-reads .env and refreshes DYNAMIC_CONFIG_VARS in place. Triggered by
+    main.py on the MQTT config_reload topic or a .env mtime change; main.py
+    then applies the side effects (fonts, alert monitor, caches). A live
+    setting removed from .env (the web panel deletes blanked fields) reverts
+    to its default, rather than keeping the value load_dotenv set earlier.
+    Returns the names whose value changed."""
+    file_values = dotenv_values(ENV_FILE_PATH)
+    for name in DYNAMIC_CONFIG_VARS:
+        if file_values.get(name) is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = file_values[name]
+    changed = _read_dynamic()
+    logging.info(f"Dynamic config reloaded: {', '.join(sorted(changed)) or 'no live setting changed'}")
+    return changed
 
 # Global flag for manual refresh
 refresh_requested = threading.Event()

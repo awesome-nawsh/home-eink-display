@@ -153,8 +153,8 @@ class TestHaHelpers(FetcherTestCase):
         states = {'binary_sensor.school_day': 'on', 'binary_sensor.workday_sensor': 'off'}
         with patch.object(fetchers, 'HOME_ASSISTANT_API_URL', 'http://ha'), \
              patch.object(fetchers, 'HOME_ASSISTANT_TOKEN', 't'), \
-             patch.object(fetchers, 'HOME_ASSISTANT_SCHOOL_DAY_ENTITY', 'binary_sensor.school_day'), \
-             patch.object(fetchers, 'HOME_ASSISTANT_WORKDAY_ENTITY', 'binary_sensor.workday_sensor'), \
+             patch.object(fetchers.config, 'HOME_ASSISTANT_SCHOOL_DAY_ENTITY', 'binary_sensor.school_day'), \
+             patch.object(fetchers.config, 'HOME_ASSISTANT_WORKDAY_ENTITY', 'binary_sensor.workday_sensor'), \
              patch.object(fetchers, '_ha_state', side_effect=lambda e: {'state': states[e]}):
             self.assertEqual(fetchers.get_day_type_sensors(), ('on', 'off'))
 
