@@ -191,6 +191,23 @@ runtime cost) — tracked here so they aren't re-flagged as new discoveries late
       data through it, add a direct calendar integration (subscribe to a calendar `.ics` URL/feed)
       as an alternative to (or in addition to) any future HA-based calendar display.
 
+### Special-event countdowns
+
+- [ ] **Shared event list**: one configurable list of special events (e.g. Christmas, Easter,
+      birthdays), each with a name, a date (yearly-recurring or one-off) and optionally an icon.
+      Editable from the web panel and usable by every screen, not owned by any one of them.
+      Easter moves each year, so it needs a computed date rather than a fixed day and month.
+- [ ] **Countdown screen**: a new screen showing the days remaining to the upcoming events from
+      the list. It needs its own schedule entry and a place in the screen precedence (see the screen
+      registry item under Architecture below).
+- [ ] **On-the-day reminder on every screen**: when an event falls today, every screen shows a
+      reminder (e.g. a banner or header line such as "Happy birthday, Sam!"). Each screen needs a
+      layout slot for it.
+- [ ] **Countdown tiles on the daytime (clock) screen**: one or two configurable tiles, to the left
+      and right of the word clock, each showing the days to an event picked from the shared list.
+      Check they fit beside "Quarter past eleven" at `FONT_CLOCK` (64px across 800px), which may mean
+      a smaller clock font or moving the tiles below the clock.
+
 ## Typography
 
 - [x] Font chooser — done in v15: `DISPLAY_FONT` in `.env`/the web panel picks from
