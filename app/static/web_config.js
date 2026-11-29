@@ -148,3 +148,23 @@ function triggerRestart() {
             alert('✗ Error: ' + error);
         });
 }
+
+// Integration on/off switches (CATEGORY_TOGGLES): grey out / re-enable the
+// card's fields as the switch changes, and keep the card's On/Off badge in
+// step. Disabled fields aren't submitted, and the server leaves them as
+// they were, so switching off never loses a saved value.
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('fieldset.integration-fields[data-switch]').forEach(fieldset => {
+        const name = fieldset.dataset.switch;
+        const box = document.getElementById(name);
+        const badge = document.querySelector(`[data-switch-badge="${name}"]`);
+        if (!box) return;
+        box.addEventListener('change', () => {
+            fieldset.disabled = !box.checked;
+            if (badge) {
+                badge.textContent = box.checked ? 'On' : 'Off';
+                badge.className = 'badge ' + (box.checked ? 'badge-on' : 'badge-off');
+            }
+        });
+    });
+});

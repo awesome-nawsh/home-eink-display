@@ -184,7 +184,7 @@ If Home Assistant is configured (`HOME_ASSISTANT_API_URL`/`HOME_ASSISTANT_TOKEN`
 - **Push to your phone:** set `HA_NOTIFY_SERVICE` to a notify service, e.g. `mobile_app_my_phone`. To find yours, open HA → Developer Tools → Actions and search for `notify.`.
 - **If Home Assistant itself is down**, alerts wait and are sent once it's back, followed by a "Home Assistant was unreachable from … to …" note.
 - **Connectors are only checked while their screen is showing.** A bus outage starts and ends with the bus window: it's noticed while the bus screen is up, and the recovered message comes the next time the bus screen fetches successfully.
-- Turn it off with `ALERTS_ENABLED=false`. All three settings are on the web panel's **Home Assistant Alerts** card, and need a restart to apply.
+- Turn it off with `ALERTS_ENABLED=false`. All three settings are under **Alerts** in the web panel's **Home Assistant** card, and need a restart to apply.
 
 **Test it** (about 5 minutes): on the web panel set Force Screen to *Bus & Train* and Alert after to `1`, set `API_BUS_URL` to `https://invalid.example` (Advanced card), save and Restart Service. Within about 2–3 minutes an "LTA bus arrivals failing" notification should appear in HA. Put `API_BUS_URL` back, restart, and it changes to "recovered". Then clear Force Screen and set Alert after back to `10`.
 

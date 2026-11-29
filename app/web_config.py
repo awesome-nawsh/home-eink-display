@@ -31,7 +31,7 @@ from scheduler import (
     SCREEN_DISPLAY_NAMES, DISABLEABLE_SCREENS,
 )
 from secrets_vault import get_or_create_key, encrypt_value, decrypt_value
-from web_config_schema import CONFIG_SCHEMA, COLLAPSED_CATEGORIES
+from web_config_schema import CONFIG_SCHEMA, COLLAPSED_CATEGORIES, CATEGORY_TOGGLES
 from web_config_env import read_env_file, build_env_updates, atomic_write_env_file, KNOWN_BAD_SECRET_KEYS
 from web_config_schedule_forms import schedule_from_form, atomic_write_json
 import defaults
@@ -186,7 +186,7 @@ def index():
     )
     return render_template(
         'index.html', config=config, config_schema=CONFIG_SCHEMA, last_updated=last_updated,
-        collapsed_categories=COLLAPSED_CATEGORIES,
+        collapsed_categories=COLLAPSED_CATEGORIES, category_toggles=CATEGORY_TOGGLES,
     )
 
 
@@ -267,7 +267,7 @@ def save_config():
     def encrypt_fn(value):
         return encrypt_value(value, secrets_key)
 
-    to_set, to_unset = build_env_updates(request.form, CONFIG_SCHEMA, encrypt_fn)
+    to_set, to_unset = build_env_updates(request.form, CONFIG_SCHEMA, encrypt_fn, CATEGORY_TOGGLES)
 
     # build_env_updates() returns EVERY schema field on every save (checkboxes
     # always resolve to true/false, blanks always land in to_unset) — so diff

@@ -274,6 +274,14 @@ HOME_ASSISTANT_AQI_CATEGORY_ENTITY = os.getenv('HOME_ASSISTANT_AQI_CATEGORY_ENTI
 # existing .env files deployed before this rename keep working.
 HOME_ASSISTANT_DASHBOARD_URL = os.getenv('HOME_ASSISTANT_DASHBOARD_URL') or os.getenv('HOME_ASSISTANT_SLEEP_URL')
 
+# Master switch for every Home Assistant call (web panel: the Home Assistant
+# card's "Use Home Assistant"). Off = treat HA as unconfigured everywhere —
+# every HA call site already skips when the URL/token are unset — while the
+# saved URL/token/entities stay in .env for switching back on.
+HOME_ASSISTANT_ENABLED = (os.getenv('HOME_ASSISTANT_ENABLED') or 'true').lower() == 'true'  # blank = default on
+if not HOME_ASSISTANT_ENABLED:
+    HOME_ASSISTANT_API_URL = HOME_ASSISTANT_TOKEN = HOME_ASSISTANT_DASHBOARD_URL = None
+
 
 def _env_with_legacy(new_name, legacy_name, default=None):
     """Read `new_name` from the environment, falling back to `legacy_name`
@@ -354,14 +362,14 @@ def validate_configuration():
     # Optional but recommended
     if MQTT_ENABLED and not MQTT_BROKER:
         warnings.append("MQTT enabled but MQTT_BROKER not set")
-    if not HOME_ASSISTANT_DASHBOARD_URL:
+    if HOME_ASSISTANT_ENABLED and not HOME_ASSISTANT_DASHBOARD_URL:
         warnings.append("HOME_ASSISTANT_DASHBOARD_URL not set - ha_screen disabled")
     if not os.path.exists(SCHEDULE_CONFIG_PATH):
         warnings.append(
             f"schedule_config.json not found at {SCHEDULE_CONFIG_PATH} - "
             f"falling back to a schedule derived from WAKE_HOUR/SLEEP_HOUR"
         )
-    if not HOME_ASSISTANT_API_URL or not HOME_ASSISTANT_TOKEN:
+    if HOME_ASSISTANT_ENABLED and (not HOME_ASSISTANT_API_URL or not HOME_ASSISTANT_TOKEN):
         warnings.append(
             "HOME_ASSISTANT_API_URL/HOME_ASSISTANT_TOKEN not set - weather falls back to "
             "Open-Meteo, day-type resolution always uses DAY_TYPE_FALLBACK, and "
@@ -382,6 +390,9 @@ def validate_configuration():
         for warning in warnings:
             logging.warning(f"  ⚠ {warning}")
 
+    if not HOME_ASSISTANT_ENABLED:
+        logging.info("Home Assistant off (HOME_ASSISTANT_ENABLED=false): weather from Open-Meteo, "
+                     "day-type from DAY_TYPE_FALLBACK, no alerts or ha_screen")
     if ALERTS_ENABLED and HOME_ASSISTANT_API_URL and HOME_ASSISTANT_TOKEN:
         push = f", also pushed via notify.{HA_NOTIFY_SERVICE}" if HA_NOTIFY_SERVICE else ""
         logging.info(f"Home Assistant alerts on: after {ALERT_AFTER_MINUTES} min of failures{push}")

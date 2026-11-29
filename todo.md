@@ -122,7 +122,8 @@ See `design.md` for the design rationale behind each phase.
 - [x] Move the LTA API URLs (`API_BUS_URL`, `API_TRAIN_URL`, `API_BUS_STOP_INFO_URL`) into an
       "Advanced" section — done in v15 (Advanced card, collapsed by default, also holds the
       boot-check knobs)
-- [ ] Group configurations by integration, with enable/disable gating: everything
+- [x] Group configurations by integration, with enable/disable gating — done in v16 (Home Assistant,
+      MQTT and Journey Times cards with on/off switches; new `HOME_ASSISTANT_ENABLED`). Original note: everything
       Home Assistant-related in its own tab/section (API URL, token, weather/day-type/AQI
       entities, ha_screen, dashboard URL), same for MQTT — each with a master "enabled"
       toggle, and the section's fields greyed out (visible but not editable) until the

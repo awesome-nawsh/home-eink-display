@@ -96,6 +96,7 @@ Key `.env` variables:
 - `API_KEY` — LTA DataMall API key (required)
 - `BUS_STOP_CODE_A` — 5-digit bus stop code
 - `HOME_ASSISTANT_API_URL` / `HOME_ASSISTANT_TOKEN` — HA integration (weather, day-type sensors, `ha_screen`)
+- `HOME_ASSISTANT_ENABLED` — master HA switch (default on); `false` stops every HA call but keeps the settings
 - `SHOW_JOURNEY_TIME` — enable/disable commute time estimates
 - `WAKE_HOUR` / `SLEEP_HOUR` — **legacy fallback only**, used solely to derive a default schedule if `schedule_config.json` is missing/invalid
 - `MQTT_ENABLED` — allow HA to trigger display refreshes and config reloads

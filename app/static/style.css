@@ -325,6 +325,50 @@ details.card[open] > summary h2::after {
     color: #065f46;
 }
 
+.badge-on {
+    background: #d1fae5;
+    color: #065f46;
+}
+
+.badge-off {
+    background: #e5e7eb;
+    color: #4b5563;
+}
+
+/* Integration cards (CATEGORY_TOGGLES): switch on top, fields greyed out
+   while it's off. */
+.integration-switch {
+    padding-bottom: 12px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+}
+
+.integration-fields {
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+}
+
+.integration-fields:disabled {
+    opacity: 0.45;
+}
+
+.card-section {
+    font-size: 15px;
+    font-weight: 600;
+    color: #374151;
+    margin: 22px 0 10px;
+    padding-top: 14px;
+    border-top: 1px solid #f3f4f6;
+}
+
+.integration-fields > .card-section:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+}
+
 @media (max-width: 768px) {
     .status-bar {
         flex-direction: column;

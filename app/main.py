@@ -16,7 +16,8 @@ from datetime import datetime
 import config
 from config import (
     BUS_NUMBER_FONT_SIZE, BUS_SERVICES_TO_TRACK, BUS_STOP_CODE_A, DAY_TYPE_FALLBACK,
-    DEBUG_SKIP_TIME_CHECK, HOME_ASSISTANT_DASHBOARD_URL, JOURNEY_DESTINATION, MQTT_ENABLED,
+    DEBUG_SKIP_TIME_CHECK, HOME_ASSISTANT_DASHBOARD_URL, HOME_ASSISTANT_ENABLED,
+    JOURNEY_DESTINATION, MQTT_ENABLED,
     ROUTING_API_PROVIDER, SCHEDULE_CONFIG_PATH, SHOW_JOURNEY_TIME, SLEEP_HOUR,
     SLEEP_INTERVAL, STATUS_FILE_PATH, WAKE_HOUR, WAKE_INTERVAL,
     config_reload_requested, refresh_requested, validate_configuration,
@@ -234,6 +235,10 @@ def main():
             else:
                 day_type = resolve_todays_day_type(day_type_cache, get_day_type_sensors, DAY_TYPE_FALLBACK)
                 screen_name = resolve_active_screen(schedule, day_type, datetime.now())
+                # With Home Assistant switched off there's no dashboard to
+                # fetch, so its window falls through like a disabled ha_screen
+                if screen_name == 'ha_screen' and not HOME_ASSISTANT_ENABLED:
+                    screen_name = 'daytime_screen'
 
             # Health/status snapshot for the web panel's status bar
             system_health.write_status_file(

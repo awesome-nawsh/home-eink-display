@@ -31,11 +31,24 @@
 <form method="POST" action="{{ url_for('save_config') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     {% for category, fields in config_schema.items() %}
+    {% set switch = category_toggles.get(category) %}
+    {% set switch_on = switch and config.get(switch, fields[switch].get('default', '')).lower() == 'true' %}
     <details class="card" {% if category not in collapsed_categories %}open{% endif %}>
-        <summary><h2>{{ category }}</h2></summary>
-        {% for field_name, field_config in fields.items() %}
+        <summary><h2>{{ category }}</h2>
+            {% if switch %}<span class="badge {{ 'badge-on' if switch_on else 'badge-off' }}" data-switch-badge="{{ switch }}">{{ 'On' if switch_on else 'Off' }}</span>{% endif %}
+        </summary>
+        {% if switch %}
+            <div class="integration-switch">{{ render_field(switch, fields[switch], config) }}</div>
+            {# Greyed out while the switch is off; disabled fields aren't
+               submitted, and the server leaves them untouched (see
+               build_env_updates), so nothing here is lost by switching off. #}
+            <fieldset class="integration-fields" data-switch="{{ switch }}" {% if not switch_on %}disabled{% endif %}>
+        {% endif %}
+        {% for field_name, field_config in fields.items() if field_name != switch %}
+            {% if field_config.get('section') %}<h3 class="card-section">{{ field_config.section }}</h3>{% endif %}
             {{ render_field(field_name, field_config, config) }}
         {% endfor %}
+        {% if switch %}</fieldset>{% endif %}
     </details>
     {% endfor %}
 

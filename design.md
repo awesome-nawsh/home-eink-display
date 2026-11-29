@@ -141,7 +141,18 @@ Collapsing to two constants read directly by every draw function (rather than th
 
 **Trade-offs**: a connector is only checked while its screen polls it, so an outage that starts outside its window isn't noticed until the next window, and its "recovered" can arrive the next morning. If HA itself is what's down, alerts can't reach you until it's back; you then get the queued alerts plus an "HA was unreachable from … to …" note.
 
-## 17. Related documents
+## 17. Integration on/off switches: grey out, never wipe
+
+**Decision**: the settings page groups fields into one card per integration (`CATEGORY_TOGGLES` in `web_config_schema.py`: Journey Times → `SHOW_JOURNEY_TIME`, Home Assistant → `HOME_ASSISTANT_ENABLED`, MQTT → `MQTT_ENABLED`). Switching a card off disables its `<fieldset>` (greyed out, still visible), and on save `build_env_updates` skips that card's fields entirely, so their saved values stay in `.env`. `HOME_ASSISTANT_ENABLED` is new; `false` makes `config.py` blank the HA URL, token and dashboard URL at import, so every existing "HA not configured" path (Open-Meteo weather, `DAY_TYPE_FALLBACK`, no alerts) applies without touching each caller. `main.py` swaps a scheduled `ha_screen` for `daytime_screen`, and the boot checklist drops its HA row.
+
+**Why**:
+- **Skip on save, not just grey out:** browsers don't submit disabled fields, and a missing field normally means "cleared". Without the skip, switching HA off and saving would delete the URL and token.
+- **One master switch rather than per-feature flags:** turning HA off for a while (HA down for maintenance, testing the Open-Meteo fallback) is the use case; per-feature switches would be more settings for little gain.
+- **Blank = on:** existing `.env` files don't have the variable, and they must keep working unchanged.
+
+**Trade-offs**: `HOME_ASSISTANT_ENABLED` needs a restart, like the connection settings it gates. Sub-sections inside a card are headings only; they have no switch of their own.
+
+## 18. Related documents
 
 - [specifications.md](specifications.md) — what the system does
 - [architecture.md](architecture.md) — how it's structured
