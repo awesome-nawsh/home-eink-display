@@ -118,4 +118,4 @@ Added by Phase 4's design but explicitly deferred (see `todo.md`):
 - [architecture.md](architecture.md) — system components, control flow, external integrations
 - [design.md](design.md) — design rationale and patterns
 - [screen_layout.md](screen_layout.md) — exact pixel layout, fonts, and colors of the rendered display
-- `tools/layout_editor.html` — interactive visual mockup tool for the display layout
+- `tools/layout_editor.html` — interactive visual mockup tool for the display layout (kept in step with `app/config.py` by `tools/sync_layout.py`)
