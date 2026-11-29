@@ -1,5 +1,15 @@
 # Changelog - Bus Arrival Display
 
+## [V15.7] - Docs brought up to date, plus a "check all the docs" rule
+
+Docs only, no code changes.
+
+- `README.md` caught up with v15–v15.6. It still said v14.0 and described the daytime screen as a blank placeholder. It now covers the word clock (with a rendered `images/screen_daytime.png`), the Open-Meteo weather fallback, air quality, Home Assistant alerts, the robustness fixes, the Preview tab and the any-folder install note. Shipped items are ticked off the future-ideas list.
+- `specifications.md`: feature table (HA alerts, bus "+N more", ten fonts), stale-data and no-HA behaviour, and the configuration reference (four-screen; alert, weather-location/AQI and `STALE_DATA_MAX_AGE` settings).
+- `design.md` §16: why the alerts work the way they do, and their trade-offs.
+- `CLAUDE.md`, `How-to.md`: the daytime screen is no longer called a placeholder, and the version line is current. `todo.md` marks alerts done and parks MQTT problem sensors.
+- **New rule in `CLAUDE.md`, "Every Change: Check All the Docs":** every change must check each listed doc file for anything it makes out of date, fix it in the same PR, and list what was checked in the PR description.
+
 ## [V15.6] - Home Assistant alerts when a connector keeps failing
 
 - **New: alerts in Home Assistant** (`app/alerts.py`). When a connector keeps failing, the display sends a notification to HA's bell, and optionally a push via `HA_NOTIFY_SERVICE`. Covered: LTA bus/train, weather, day-type sensors, journey routing, the MQTT broker and the `ha_screen` screenshot.
