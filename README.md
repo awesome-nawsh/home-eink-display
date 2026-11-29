@@ -106,6 +106,7 @@ Potential features for future versions (see `todo.md` in this repo for the fulle
 - [ ] Add Calendar events from HA (only the days events), plus a direct calendar (`.ics`) integration for anyone not running Home Assistant
 - [ ] A more modular/pluggable screen architecture (rolling screens, custom image slideshows, multiple HA dashboard targets)
 - [ ] Different content for work days vs days off
+- [ ] Countdowns to special events (Christmas, Easter, birthdays): a countdown screen, a reminder on every screen on the day, and countdown tiles beside the daytime clock
 - [✅] ~~Alerts in Home Assistant when a data source keeps failing~~ (Added in v15.6)
 - [✅] ~~Add Air quality data next to the weather~~ (Added in v15)
 - [✅] ~~Weather fallback to a public API when Home Assistant isn't available~~ (Added in v15 — Open-Meteo)
