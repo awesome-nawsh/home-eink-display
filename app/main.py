@@ -220,6 +220,8 @@ def main():
             if config_reload_requested.is_set() or env_changed:
                 changed = config.reload_dynamic_vars()
                 apply_live_font()
+                if 'DISPLAY_FONT' in changed:
+                    default_font = get_font(BUS_NUMBER_FONT_SIZE)  # loaded once at startup
                 alerts.apply_live_config()
                 if changed & REFETCH_ON_CHANGE:
                     cache.clear()  # cached weather/journeys came from the old entity/destination
