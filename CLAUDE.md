@@ -131,6 +131,30 @@ Upgrading an existing deployment's `.env` from an older phase? Run `python3 tool
 
 ---
 
+## Every Change: Check All the Docs
+
+**Any update — code, config or docs, however small — must check every file below for anything it makes out of date, and fix it in the same PR.** Don't update only the obvious file: the docs have repeatedly drifted (e.g. the README still said v14 and called the daytime screen a placeholder long after v15 shipped).
+
+Before opening a PR, search the repo for the names, settings, behaviours and version numbers the change touches (`grep -rn` across `*.md`, `.env.example`, `app/`, `tools/`, `systemd/`), then go through each of these:
+
+- `README.md`: feature descriptions, screenshots, "Future Enhancement Ideas" ticks, current version
+- `CLAUDE.md` (this file): directory structure, current version, screen descriptions, known issues
+- `How-to.md`: setup steps, settings, troubleshooting
+- `specifications.md`: purpose, feature table, functional requirements, configuration reference, known limitations
+- `architecture.md`: module table and data flow
+- `design.md`: add or adjust a numbered section when a design decision is made or changed
+- `screen_layout.md`: any change to what's drawn, or where
+- `todo.md`: tick what's done, add what's deferred
+- `.env.example` and `app/web_config_schema.py`: every new or changed setting appears in both
+- `systemd/` files and the sudoers example: paths, users, commands
+- `ChangeLog.md`: after merge, per the Release Workflow below
+
+`ChangeLog.md`'s older entries and `Dev Log.md` are historical records; don't rewrite them.
+
+In the PR description, list which of these files were updated, and say "checked, no change needed" for the rest.
+
+---
+
 ## Release Workflow
 
 **Every merge to `main` gets a release — no batching, no skipping.** After merging a PR (any size, fix or feature):
