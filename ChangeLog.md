@@ -1,5 +1,18 @@
 # Changelog - Bus Arrival Display
 
+## [V15.6] - Home Assistant alerts when a connector keeps failing
+
+- **New: alerts in Home Assistant** (`app/alerts.py`). When a connector keeps failing, the display sends a notification to HA's bell, and optionally a push via `HA_NOTIFY_SERVICE`. Covered: LTA bus/train, weather, day-type sensors, journey routing, the MQTT broker and the `ha_screen` screenshot.
+  - Alerts after `ALERT_AFTER_MINUTES` (default 10) with at least two consecutive failures, so one slow response never alerts. Day-type alerts on its first failure, since it's checked once a day.
+  - One alert per outage, replaced by "recovered after N min" when it comes back.
+  - Messages queue while HA itself is down and are sent once it's back, with an "HA was unreachable" note.
+  - On startup the display clears its own old notifications, so one left over from before a restart can't linger forever.
+  - Settings are on the web panel's new **Home Assistant Alerts** card. Setup and a 5-minute test are in `How-to.md` step 9.
+- **Readable errors:** fetch errors are summarised for alerts ("can't connect to datamall2.mytransport.sg", "timed out", "HTTP 503").
+- **Fix: HA URL format.** `HOME_ASSISTANT_API_URL` now accepts a trailing `/api`. `.env.example` showed that form while the code appends `/api/...` itself, so copying the example broke every HA call. The example now shows the base URL.
+- **Fix: web panel checkboxes** now honour a field default, so an unset `ALERTS_ENABLED` shows ticked rather than being saved as off.
+- New tests: `test_alerts.py` (197 total). Tested end to end on the Pi with a real LTA outage, which raised alerts and then recovered messages in HA.
+
 ## [V15.5] - Docs: installing as a different user or into a different folder
 
 Docs only, no code changes.
