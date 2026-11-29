@@ -15,11 +15,17 @@ Since then it's grown a fair bit past that original three-screen idea. I added j
 
 - The **bus/train screen** is the original idea above, now only shown on days it's actually needed — it checks two Home Assistant sensors each morning to work out if it's a school day, and skips itself entirely on weekends/holidays.
 - There's a proper **overnight sleep screen** now too — just a moon icon and "next wake" time, no network calls at all, so it's not needlessly polling APIs at 2am.
-- A **daytime placeholder** screen fills the gap on non-school days for now — it's genuinely just a blank page with "Day time screen" on it at the moment, real content for that is still on the to-do list.
+- A **daytime screen** fills the gap on non-school days: a big word clock ("Quarter to twelve"), the date, and the current weather and air quality. It only redraws on the quarter-hour (or when the weather changes) so the e-ink panel isn't flashing all day.
 - The old **Home Assistant dashboard screenshot** (the weather/calendar view from point 3 above) still exists, it's just dropped to the lowest priority now — it only shows if none of the other three screens claim that time slot.
 - There's also a proper **boot checklist** now (network / internet / LTA API / Home Assistant, each with a tick or cross) instead of a plain "System Starting..." message, so I can tell at a glance what's actually working when it powers on.
 
-The biggest addition though is a **web config panel** — a password-protected page at `http://<pi-ip>:5000` where I can change settings and edit the four screens' schedule from my phone, with conflict warnings if two windows overlap, instead of SSHing in and hand-editing files every time I want to tweak something.
+The biggest addition though is a **web config panel** — a password-protected page at `http://<pi-ip>:5000` (or `http://<pi-hostname>.local:5000`) where I can change settings and edit the four screens' schedule from my phone, with conflict warnings if two windows overlap, instead of SSHing in and hand-editing files every time I want to tweak something. It also has a **Preview** tab that renders any screen right in the browser, and a font chooser with a live sample.
+
+v15 added a few more things I'd wanted for a while:
+- **Weather without Home Assistant**: if HA is down or not set up, weather comes from Open-Meteo (free, no API key), and air quality falls back to NEA's public PSI.
+- **Air quality** next to the weather (an HA sensor, or NEA's PSI).
+- **Home Assistant alerts** (v15.6): if a data source keeps failing (LTA buses or trains, weather, the school-day sensors, MQTT…), I get a notification in Home Assistant, and on my phone if I want it, plus a "recovered" message when it comes back. No more finding out the bus times were stale by missing the bus.
+- And a round of robustness fixes: a bad API response no longer crashes the display, and if a stop has more buses than fit on screen it shows "+N more" instead of drawing them off the bottom.
 
 #### Some pictures:
 Bus Stop and Train display with weather
@@ -33,6 +39,10 @@ Alternate display from HomeAssistant once not in bus monitoring period
 The new boot checklist (left) and the overnight sleep screen (right):
 
 <img src="images/screen_boot.png" width=380> <img src="images/screen_sleep.png" width=380>
+
+The daytime word clock (rendered with sample weather data):
+
+<img src="images/screen_daytime.png" width=380>
 
 And the web config panel — login, settings, and the schedule editor with conflict warnings:
 
@@ -62,7 +72,7 @@ Here is the mount using the IKEA picture frame
 ### Software
   1) All written in Python, using the Waveshare e-ink libraries plus the LTA DataMall, OneMap/Google, and Home Assistant APIs
   2) You will need an API key to access the data from the LTA via their DataMall, and (optionally) an API key from OneMap or Google Maps for journey-time estimates
-  3) A running Home Assistant instance is optional but unlocks weather, the school-day/work-day scheduling, and the dashboard-screenshot screen
+  3) A running Home Assistant instance is optional but unlocks the school-day/work-day scheduling, failure alerts, and the dashboard-screenshot screen (weather works without it, via Open-Meteo)
   4) If you want the HA dashboard screenshot screen, install the Graphite Theme and Puppeteer add-on on your Home Assistant instance
 
 ### Installation
@@ -75,13 +85,16 @@ Short version:
 3) Copy `.env.example` → `.env` and fill in your LTA DataMall API key, bus stop code, and (optionally) Home Assistant/routing details
 4) Deploy `systemd/bus_display.service` (the display) and `systemd/web_config.service` (the browser-based settings panel, no SSH needed for day-to-day config changes)
 5) If you want the HA dashboard screen, set up your dashboard and the Puppeteer add-on per its own GitHub instructions
+6) Optional: turn on Home Assistant alerts so you hear about a failing data source (How-to step 9)
+
+The docs and service files assume user `pi` and `/home/pi/home-eink-display`, but it runs fine from any folder as any user; How-to step 2 lists the few files to adjust.
 
 ### Disclaimers
 1) This was a weekend project and i am not a professional software engineer !
 2) Yes there is optimisation to this code - happy for suggestions etc but will be updating as and when I get the time
 3) If something's not working, `journalctl -u bus_display -f` and `journalctl -u web_config -f` are the first place I'd look, and the troubleshooting section in [How-to.md](How-to.md) covers the common gotchas
 4) The deeper docs ([architecture.md](architecture.md), [design.md](design.md), [specifications.md](specifications.md), [screen_layout.md](screen_layout.md)) go into more detail than most people will want, but they're there if you're curious how or why something works the way it does
-5) `todo.md` has everything I know is still missing or half-baked (real content for the daytime screen, weather/calendar fallbacks for people without Home Assistant, and more)
+5) `todo.md` has everything I know is still missing or half-baked (a calendar fallback for people without Home Assistant, different content for work days vs days off, and more)
 
 ---
 
@@ -90,12 +103,14 @@ Short version:
 Potential features for future versions (see `todo.md` in this repo for the fuller, actively-maintained list):
 - [ ] Multiple bus stops with tabs + button to switch tabs
 - [ ] Add a button and LED for refresh and reboot
-- [ ] Add Air quality data next to the weather
 - [ ] Add Calendar events from HA (only the days events), plus a direct calendar (`.ics`) integration for anyone not running Home Assistant
-- [ ] Weather fallback to a public API when Home Assistant isn't available
-- [ ] Real content for the daytime placeholder screen (currently just says "Day time screen")
 - [ ] A more modular/pluggable screen architecture (rolling screens, custom image slideshows, multiple HA dashboard targets)
-- [ ] A font chooser, and a curated set of other e-ink-friendly fonts to pick from
+- [ ] Different content for work days vs days off
+- [✅] ~~Alerts in Home Assistant when a data source keeps failing~~ (Added in v15.6)
+- [✅] ~~Add Air quality data next to the weather~~ (Added in v15)
+- [✅] ~~Weather fallback to a public API when Home Assistant isn't available~~ (Added in v15 — Open-Meteo)
+- [✅] ~~Real content for the daytime screen~~ (Added in v15 — word clock, date, weather)
+- [✅] ~~A font chooser, and a curated set of other e-ink-friendly fonts~~ (Added in v15)
 - [✅] ~~Web interface for configuration~~ (Added in v14.0 — session auth, live schedule editor, one-click restart)
 - [✅] ~~Commute time estimates~~ (Added in v13.0)
 - [✅] ~~Accessibility-optimized typography~~ (Added in v12.0)
@@ -114,10 +129,11 @@ Potential features for future versions (see `todo.md` in this repo for the fulle
 - Paho MQTT
 - Home Assistant
 - Singapore LTA DataMall API
+- OneMap / Google Maps (journey times), Open-Meteo (weather fallback), NEA via data.gov.sg (PSI)
 
 -----
 
-**Current Version: v14.0**  
+**Current Version: v15.6**  
 **Status: Production Ready** ✅  
 
 -----
