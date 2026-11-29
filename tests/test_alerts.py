@@ -10,6 +10,7 @@ import requests
 
 import tests  # noqa: F401 (adds app/ to sys.path)
 import alerts
+import config
 from alerts import AlertDispatcher, ConnectorMonitor, build_messages, ha_base_url
 
 T0 = datetime(2026, 11, 30, 6, 31)
@@ -86,7 +87,7 @@ class TestConnectorMonitor(unittest.TestCase):
 
 class TestMessages(unittest.TestCase):
     def test_alert_message(self):
-        with patch.object(alerts, 'HA_NOTIFY_SERVICE', ''):
+        with patch.object(config, 'HA_NOTIFY_SERVICE', ''):
             calls = build_messages({'kind': 'alert', 'name': 'bus', 'since': at(0),
                                     'detail': 'read timeout', 'at': at(10)})
         self.assertEqual(len(calls), 1)
@@ -98,7 +99,7 @@ class TestMessages(unittest.TestCase):
         self.assertIn('read timeout', payload['message'])
 
     def test_recovered_replaces_same_notification_and_gives_duration(self):
-        with patch.object(alerts, 'HA_NOTIFY_SERVICE', ''):
+        with patch.object(config, 'HA_NOTIFY_SERVICE', ''):
             (_, payload), = build_messages({'kind': 'recovered', 'name': 'bus',
                                             'since': at(0), 'at': at(23)})
         self.assertEqual(payload['notification_id'], 'eink_display_bus')
@@ -106,7 +107,7 @@ class TestMessages(unittest.TestCase):
         self.assertIn('23 min', payload['message'])
 
     def test_push_added_when_notify_service_set(self):
-        with patch.object(alerts, 'HA_NOTIFY_SERVICE', 'mobile_app_phone'):
+        with patch.object(config, 'HA_NOTIFY_SERVICE', 'mobile_app_phone'):
             calls = build_messages({'kind': 'alert', 'name': 'mqtt', 'since': at(0), 'at': at(10)})
         self.assertEqual([c[0] for c in calls],
                          ['persistent_notification/create', 'notify/mobile_app_phone'])
@@ -125,7 +126,7 @@ def ok_response(status=200):
 
 class TestDispatcher(unittest.TestCase):
     def setUp(self):
-        p = patch.object(alerts, 'HA_NOTIFY_SERVICE', '')
+        p = patch.object(config, 'HA_NOTIFY_SERVICE', '')
         p.start()
         self.addCleanup(p.stop)
         self.monitor = ConnectorMonitor(alert_after_seconds=600)

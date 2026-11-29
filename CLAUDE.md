@@ -104,7 +104,7 @@ Key `.env` variables:
 - `MQTT_ENABLED` — allow HA to trigger display refreshes and config reloads
 - `WEB_CONFIG_SECRET_KEY` / `WEB_CONFIG_PASSWORD_HASH` — **required**, no insecure fallback; `web_config.py` refuses to start without real values here
 
-Most `.env` changes need a restart to apply (`/api/restart` in the web UI, or `sudo systemctl restart bus_display`). Two exceptions apply live, no restart needed: the schedule (`schedule_config.json`) and `FORCE_SCREEN` — see `design.md` §15.
+Many `.env` changes need a restart to apply (`/api/restart` in the web UI, or `sudo systemctl restart bus_display`). The exceptions apply live, with no restart needed: the schedule (`schedule_config.json`) and the settings listed in `config.DYNAMIC_CONFIG_VARS`. These are the font and log level, the update intervals and cache durations, the HA alert settings, the entity IDs, the weather location, the journey settings, and `FORCE_SCREEN`. They're marked "applies live" in the web panel and `(live)` in `.env.example`. Day-type changes take effect from the next day. In code, read a live setting as `config.X`, never `from config import X`; a test enforces this. See `design.md` §15.
 
 ---
 

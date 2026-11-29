@@ -152,9 +152,12 @@ See `design.md` for the design rationale behind each phase.
 - [x] `tests/test_reload_watch.py`, `tests/test_config_force_screen.py`
 
 ### Explicitly deferred
-- [ ] Expanding `DYNAMIC_CONFIG_VARS` beyond `FORCE_SCREEN`/the schedule — would need more read
-      sites converted to dotted `config.SOMEVAR` lookups; only worth it for a specific variable
-      someone actually wants to change without a restart
+- [x] Expanding `DYNAMIC_CONFIG_VARS` beyond `FORCE_SCREEN`/the schedule — done in v16.2: the
+      font, log level, intervals, cache durations, HA alert settings, entity IDs, weather location
+      and journey settings apply live (design.md §15); a test guards the dotted `config.X` reads
+- [ ] Remaining restart-only settings that could be made live if ever wanted: `A_HEADER`,
+      `BUS_STOP_CODE_A`, the `HA_SCREEN_*` screenshot parameters. Credentials, URLs, the MQTT
+      broker and the routing provider stay restart-only by design
 
 ## v14 review pass — consciously skipped cleanups
 

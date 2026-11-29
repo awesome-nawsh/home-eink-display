@@ -8,7 +8,8 @@ from functools import lru_cache
 
 from PIL import Image, ImageDraw, ImageFont
 
-from config import picdir, SCREEN_WIDTH, SCREEN_HEIGHT, DISPLAY_FONT
+import config
+from config import picdir, SCREEN_WIDTH, SCREEN_HEIGHT
 
 
 # ============================================================================
@@ -55,7 +56,21 @@ def resolve_font_pair(name):
     return paths
 
 
-_regular_font_path, _bold_font_path = resolve_font_pair(DISPLAY_FONT)
+_regular_font_path, _bold_font_path = resolve_font_pair(config.DISPLAY_FONT)
+
+
+def apply_live_font():
+    """DISPLAY_FONT is a live setting: re-resolve the font files and drop
+    every cached font, so the next draw uses the new typeface. Called by
+    main.py after a config reload (cheap; fonts reload lazily)."""
+    global _regular_font_path, _bold_font_path
+    paths = resolve_font_pair(config.DISPLAY_FONT)
+    if paths == (_regular_font_path, _bold_font_path):
+        return
+    _regular_font_path, _bold_font_path = paths
+    for cached in (get_font, get_font_bold, get_icon_font):
+        cached.cache_clear()
+    logging.info(f"Display font switched to {config.DISPLAY_FONT}")
 
 
 @lru_cache(maxsize=8)

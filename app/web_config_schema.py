@@ -10,7 +10,9 @@ Field dict keys: type (text|password|number|select|checkbox), label,
 required, default (optional), options (for select), min/max (for number),
 placeholder (optional), note (optional — extra helper text distinct from
 placeholder, e.g. deprecation/legacy-fallback explanations), section
-(optional — starts a sub-heading within the card at this field).
+(optional — starts a sub-heading within the card at this field), dynamic
+(optional — applies live, without a restart; must match
+config.DYNAMIC_CONFIG_VARS exactly, which tests/test_live_config.py checks).
 """
 from scheduler import SCREEN_NAMES, SCREEN_DISPLAY_NAMES
 
@@ -34,7 +36,7 @@ CONFIG_SCHEMA = {
         'API_KEY': {'type': 'password', 'label': 'LTA DataMall API Key', 'required': True},
         'BUS_STOP_CODE_A': {'type': 'text', 'label': 'Bus Stop Code', 'required': True},
         'A_HEADER': {'type': 'text', 'label': 'Bus Stop Display Name', 'required': False},
-        'LOG_LEVEL': {'type': 'select', 'label': 'Log Level', 'options': ['DEBUG', 'INFO', 'WARNING', 'ERROR'], 'required': False},
+        'LOG_LEVEL': {'type': 'select', 'label': 'Log Level', 'options': ['DEBUG', 'INFO', 'WARNING', 'ERROR'], 'required': False, 'dynamic': True},
     },
     'Display & Fonts': {
         # Options mirror render/common.py's FONT_REGISTRY keys — kept as a
@@ -46,25 +48,25 @@ CONFIG_SCHEMA = {
                         'Inter', 'IBM Plex Sans', 'Noto Sans',
                         'Bitter', 'Literata', 'Lexend', 'Fira Sans'],
             'required': False, 'default': 'Atkinson Regular',
-            'note': 'Requires a service restart to apply.',
+            'dynamic': True,
             'font_sample': True,  # renders a live /api/font_sample preview below the select
         },
     },
     'Journey Times': {
-        'SHOW_JOURNEY_TIME': {'type': 'checkbox', 'label': 'Show journey times', 'required': False},
-        'BUS_SERVICES_TO_TRACK': {'type': 'text', 'label': 'Bus Services to Track (comma-separated)', 'required': False, 'placeholder': '67,969,75'},
-        'JOURNEY_DESTINATION': {'type': 'text', 'label': 'Journey Destination', 'required': False, 'placeholder': 'School Name, Singapore'},
-        'JOURNEY_DESTINATION_SHORT': {'type': 'text', 'label': 'Short Display Name (optional)', 'required': False, 'placeholder': 'School'},
+        'SHOW_JOURNEY_TIME': {'type': 'checkbox', 'label': 'Show journey times', 'required': False, 'dynamic': True},
+        'BUS_SERVICES_TO_TRACK': {'type': 'text', 'label': 'Bus Services to Track (comma-separated)', 'required': False, 'placeholder': '67,969,75', 'dynamic': True},
+        'JOURNEY_DESTINATION': {'type': 'text', 'label': 'Journey Destination', 'required': False, 'placeholder': 'School Name, Singapore', 'dynamic': True},
+        'JOURNEY_DESTINATION_SHORT': {'type': 'text', 'label': 'Short Display Name (optional)', 'required': False, 'placeholder': 'School', 'dynamic': True},
         'ROUTING_API_PROVIDER': {'type': 'select', 'label': 'Routing API Provider', 'options': ['onemap', 'google'], 'required': False},
         'GOOGLE_MAPS_API_KEY': {'type': 'password', 'label': 'Google Maps API Key', 'required': False},
         'ONEMAP_API_KEY': {'type': 'password', 'label': 'OneMap API Key (optional)', 'required': False},
-        'JOURNEY_TIME_CACHE_DURATION': {'type': 'number', 'label': 'Journey Cache Duration (seconds)', 'required': False, 'default': '1800'},
+        'JOURNEY_TIME_CACHE_DURATION': {'type': 'number', 'label': 'Journey Cache Duration (seconds)', 'required': False, 'default': '1800', 'dynamic': True},
     },
     'Weather': {
         'WEATHER_LAT': {'type': 'text', 'label': 'Weather Latitude (optional)', 'required': False, 'placeholder': '1.3521',
-                        'note': 'Used by Open-Meteo, the weather source when Home Assistant is off or unavailable. Leave blank to use the bus stop’s own coordinates.'},
-        'WEATHER_LON': {'type': 'text', 'label': 'Weather Longitude (optional)', 'required': False, 'placeholder': '103.8198'},
-        'WEATHER_CACHE_DURATION': {'type': 'number', 'label': 'Weather Cache Duration (seconds)', 'required': False, 'default': '1800'},
+                        'note': 'Used by Open-Meteo, the weather source when Home Assistant is off or unavailable. Leave blank to use the bus stop’s own coordinates.', 'dynamic': True},
+        'WEATHER_LON': {'type': 'text', 'label': 'Weather Longitude (optional)', 'required': False, 'placeholder': '103.8198', 'dynamic': True},
+        'WEATHER_CACHE_DURATION': {'type': 'number', 'label': 'Weather Cache Duration (seconds)', 'required': False, 'default': '1800', 'dynamic': True},
     },
     'Home Assistant': {
         'HOME_ASSISTANT_ENABLED': {'type': 'checkbox', 'label': 'Use Home Assistant', 'required': False, 'default': 'true',
@@ -73,13 +75,14 @@ CONFIG_SCHEMA = {
                                    'section': 'Connection'},
         'HOME_ASSISTANT_TOKEN': {'type': 'password', 'label': 'Home Assistant Long-Lived Token', 'required': False},
         'HOME_ASSISTANT_WEATHER_ENTITY': {'type': 'text', 'label': 'Weather Entity ID', 'required': False, 'default': 'weather.home',
-                                          'section': 'Weather & air quality'},
+                                          'section': 'Weather & air quality', 'dynamic': True},
         'HOME_ASSISTANT_AQI_ENTITY': {'type': 'text', 'label': 'Air Quality Entity (optional)', 'required': False, 'default': 'sensor.aqi_hourly_average',
-                                      'note': 'Air quality shown next to the weather. Falls back to NEA’s public 24h PSI (worst region) when this sensor is unavailable; clear it to always use the PSI.'},
-        'HOME_ASSISTANT_AQI_CATEGORY_ENTITY': {'type': 'text', 'label': 'Air Quality Category Entity (optional)', 'required': False, 'default': 'sensor.aqi_category'},
+                                      'note': 'Air quality shown next to the weather. Falls back to NEA’s public 24h PSI (worst region) when this sensor is unavailable; clear it to always use the PSI.', 'dynamic': True},
+        'HOME_ASSISTANT_AQI_CATEGORY_ENTITY': {'type': 'text', 'label': 'Air Quality Category Entity (optional)', 'required': False, 'default': 'sensor.aqi_category', 'dynamic': True},
         'HOME_ASSISTANT_SCHOOL_DAY_ENTITY': {'type': 'text', 'label': 'School Day Sensor Entity', 'required': False, 'default': 'binary_sensor.school_day',
-                                             'section': 'Day-type sensors'},
-        'HOME_ASSISTANT_WORKDAY_ENTITY': {'type': 'text', 'label': 'Workday Sensor Entity', 'required': False, 'default': 'binary_sensor.workday_sensor'},
+                                             'section': 'Day-type sensors', 'dynamic': True,
+                                             'note': 'Day-type is checked once a day, so a change here applies from tomorrow.'},
+        'HOME_ASSISTANT_WORKDAY_ENTITY': {'type': 'text', 'label': 'Workday Sensor Entity', 'required': False, 'default': 'binary_sensor.workday_sensor', 'dynamic': True},
         'HOME_ASSISTANT_DASHBOARD_URL': {'type': 'text', 'label': 'Dashboard/Screenshot URL', 'required': False,
                                          'section': 'Dashboard screen (ha_screen)',
                                          'note': 'Renamed from HOME_ASSISTANT_SLEEP_URL, which is still read as a fallback if this is unset, but no longer written by this UI.'},
@@ -93,11 +96,11 @@ CONFIG_SCHEMA = {
         'HA_SCREEN_WAIT': {'type': 'number', 'label': 'Wait Before Screenshot (ms)', 'required': False, 'default': '5000'},
         'HA_SCREEN_THEME': {'type': 'text', 'label': 'HA Theme', 'required': False, 'default': 'Graphite E-ink Light'},
         'ALERTS_ENABLED': {'type': 'checkbox', 'label': 'Alert in Home Assistant when a connector keeps failing', 'required': False, 'default': 'true',
-                           'section': 'Alerts', 'note': 'Requires a service restart to apply.'},
+                           'section': 'Alerts', 'dynamic': True},
         'ALERT_AFTER_MINUTES': {'type': 'number', 'label': 'Alert after failing for (minutes)', 'required': False, 'default': '10', 'min': 1,
-                                'note': 'Day-type sensors alert on the first failure, since they are only checked once a day.'},
+                                'note': 'Day-type sensors alert on the first failure, since they are only checked once a day.', 'dynamic': True},
         'HA_NOTIFY_SERVICE': {'type': 'text', 'label': 'Also push via notify service (optional)', 'required': False, 'placeholder': 'mobile_app_my_phone',
-                              'note': 'Leave blank for the Home Assistant notification bell only.'},
+                              'note': 'Leave blank for the Home Assistant notification bell only.', 'dynamic': True},
     },
     'MQTT': {
         'MQTT_ENABLED': {'type': 'checkbox', 'label': 'Use MQTT', 'required': False},
@@ -110,7 +113,8 @@ CONFIG_SCHEMA = {
     },
     'Schedule & Testing': {
         'DAY_TYPE_FALLBACK': {'type': 'select', 'label': 'Day-Type Fallback', 'options': ['school_day', 'work_day', 'off_day'], 'required': False,
-                              'note': 'Used when the Home Assistant day-type sensors are off or unavailable.'},
+                              'dynamic': True,
+                              'note': 'Used when the Home Assistant day-type sensors are off or unavailable. Day-type is checked once a day, so a change applies from tomorrow.'},
         'FORCE_SCREEN': {
             # No blank entry here — the select macro renders its own
             # "-- Select --" empty option as the "normal operation" choice.
@@ -122,8 +126,8 @@ CONFIG_SCHEMA = {
             'options': list(SCREEN_NAMES), 'option_labels': SCREEN_DISPLAY_NAMES,
             'required': False, 'dynamic': True,
         },
-        'WAKE_INTERVAL': {'type': 'number', 'label': 'Wake Update Interval (seconds)', 'required': False, 'default': '30'},
-        'SLEEP_INTERVAL': {'type': 'number', 'label': 'Sleep Update Interval (seconds)', 'required': False, 'default': '300'},
+        'WAKE_INTERVAL': {'type': 'number', 'label': 'Wake Update Interval (seconds)', 'required': False, 'default': '30', 'dynamic': True},
+        'SLEEP_INTERVAL': {'type': 'number', 'label': 'Sleep Update Interval (seconds)', 'required': False, 'default': '300', 'dynamic': True},
         'DEBUG_SKIP_TIME_CHECK': {'type': 'checkbox', 'label': 'Debug Mode (Always Awake)', 'required': False},
         'WAKE_HOUR': {'type': 'number', 'label': 'Wake Hour (24hr format)', 'required': False, 'default': '7', 'min': '0', 'max': '23',
                       'section': 'Legacy schedule fallback',
@@ -134,6 +138,9 @@ CONFIG_SCHEMA = {
     'Advanced': {
         # Rarely-touched knobs: the LTA endpoints only change if LTA changes
         # their API; the boot-check settings only matter for unusual networks.
+        'CACHE_DURATION': {'type': 'number', 'label': 'Bus/Train Cache Duration (seconds)', 'required': False, 'default': '20', 'dynamic': True},
+        'STALE_DATA_MAX_AGE': {'type': 'number', 'label': 'Keep Showing Old Bus/Train Data For (seconds)', 'required': False, 'default': '600', 'dynamic': True,
+                               'note': 'While the LTA API is failing, the last good data stays on screen this long before an error is shown.'},
         'API_BUS_URL': {'type': 'text', 'label': 'Bus Arrival API URL', 'required': False, 'default': 'https://datamall2.mytransport.sg/ltaodataservice/v3/BusArrival'},
         'API_TRAIN_URL': {'type': 'text', 'label': 'Train Service Alerts API URL', 'required': False, 'default': 'https://datamall2.mytransport.sg/ltaodataservice/TrainServiceAlerts'},
         'API_BUS_STOP_INFO_URL': {'type': 'text', 'label': 'Bus Stop Info API URL', 'required': False, 'default': 'https://datamall2.mytransport.sg/ltaodataservice/BusStops'},

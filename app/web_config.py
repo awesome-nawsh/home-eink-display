@@ -243,7 +243,7 @@ def _mqtt_publish(topic_var, default_topic, payload):
 
 def publish_config_reload():
     """Best-effort MQTT ping telling the running bus_display process to
-    reload its dynamic config (schedule + FORCE_SCREEN) immediately, rather
+    reload its dynamic config (schedule + live settings) immediately, rather
     than waiting for its mtime-poll backstop. Never raises — a failed
     publish just means that backstop picks the change up a bit later instead."""
     try:
@@ -252,11 +252,11 @@ def publish_config_reload():
         logging.warning(f"Could not publish config_reload via MQTT: {e}")
 
 
-# Fields that main.py can pick up live, without a restart — see
-# config.DYNAMIC_CONFIG_VARS. Kept here as a literal (rather than importing
-# config.py, which this standalone process otherwise avoids) since it's
-# purely a UI/messaging concern, not shared runtime state.
-DYNAMIC_ENV_FIELDS = {'FORCE_SCREEN'}
+# Fields that main.py picks up live, without a restart: the schema's
+# 'dynamic' flags, which tests/test_live_config.py keeps equal to
+# config.DYNAMIC_CONFIG_VARS (this process doesn't import config.py itself).
+DYNAMIC_ENV_FIELDS = {name for fields in CONFIG_SCHEMA.values()
+                      for name, field in fields.items() if field.get('dynamic')}
 
 
 @app.route('/save', methods=['POST'])
