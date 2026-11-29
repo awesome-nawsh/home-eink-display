@@ -6,6 +6,7 @@ built on.
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
+from urllib.parse import urlparse
 
 import requests
 from requests.adapters import HTTPAdapter
@@ -48,6 +49,25 @@ http_session = create_session()
 # data — rather than raising out of the fetch thread and taking main() (and
 # the whole display process) down with it.
 _PARSE_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError)
+
+
+def _short_error(e):
+    """Short, plain description of a fetch exception for HA alerts, e.g.
+    "can't connect to datamall2.mytransport.sg" rather than urllib3's
+    multi-line retry message."""
+    request = getattr(e, 'request', None)
+    host = urlparse(request.url).hostname if request is not None and request.url else None
+    where = f" ({host})" if host else ""
+    if isinstance(e, requests.Timeout):
+        return f"timed out{where}"
+    if isinstance(e, requests.ConnectionError):
+        return f"can't connect to {host}" if host else "can't connect"
+    if isinstance(e, requests.HTTPError) and e.response is not None:
+        return f"HTTP {e.response.status_code}{where}"
+    if isinstance(e, requests.RequestException):
+        return f"request failed{where}"
+    text = f"unexpected response ({type(e).__name__}: {e})"
+    return text if len(text) <= 100 else text[:97] + '...'
 
 
 def _lta_base_url(url):
@@ -245,7 +265,7 @@ def get_bus_arrival(bus_stop_code, force_refresh=False):
     except (requests.RequestException, *_PARSE_ERRORS) as e:
         logging.error(f"Error fetching bus data for {bus_stop_code}: {e!r}")
         backoff_manager.record_failure(cache_key)
-        system_health.record_api_call('bus', success=False)
+        system_health.record_api_call('bus', success=False, detail=_short_error(e))
         return _stale_or_unavailable(cache_key, 'bus')
 
 # Coordinates never change for a given stop code, so a definitive answer is
@@ -539,7 +559,8 @@ def calculate_journey_times_with_api(bus_info, services_to_track):
 
             logging.info(f"Service {service_no}: Wait {arrival_mins}min + Travel {result['duration_mins']}min = {total_time}min total (arrive {result['arrival_time']})")
         else:
-            system_health.record_api_call('routing', success=False)
+            system_health.record_api_call('routing', success=False,
+                                      detail=f"no {ROUTING_API_PROVIDER} route for service {service_no}")
 
     return journey_times
 
@@ -592,7 +613,7 @@ def get_train_disruptions(force_refresh=False):
     except (requests.RequestException, *_PARSE_ERRORS) as e:
         logging.error(f"Error fetching train disruptions: {e!r}")
         backoff_manager.record_failure(cache_key)
-        system_health.record_api_call('train', success=False)
+        system_health.record_api_call('train', success=False, detail=_short_error(e))
         return _stale_or_unavailable(cache_key, 'train')
 
 def map_wmo_code_to_condition(code, is_day=True):
@@ -774,7 +795,8 @@ def get_weather(force_refresh=False):
         return weather
 
     backoff_manager.record_failure(cache_key)
-    system_health.record_api_call('weather', success=False)
+    system_health.record_api_call('weather', success=False,
+                                  detail='Home Assistant and Open-Meteo both failed')
 
     stale = cache.get_stale(cache_key)
     if stale:
@@ -804,7 +826,7 @@ def get_day_type_sensors():
         return school_day_state, workday_state
     except (requests.RequestException, *_PARSE_ERRORS) as e:
         logging.error(f"Error fetching day-type sensors from Home Assistant: {e!r}")
-        system_health.record_api_call('day_type', success=False)
+        system_health.record_api_call('day_type', success=False, detail=_short_error(e))
         return None, None
 
 # One long-lived pool rather than a fresh ThreadPoolExecutor per tick —

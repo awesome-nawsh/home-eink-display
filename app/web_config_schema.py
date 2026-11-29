@@ -64,6 +64,14 @@ CONFIG_SCHEMA = {
         'HOME_ASSISTANT_DASHBOARD_URL': {'type': 'text', 'label': 'Dashboard/Screenshot URL (ha_screen)', 'required': False,
                                           'note': 'Renamed from HOME_ASSISTANT_SLEEP_URL, which is still read as a fallback if this is unset, but no longer written by this UI.'},
     },
+    'Home Assistant Alerts': {
+        'ALERTS_ENABLED': {'type': 'checkbox', 'label': 'Alert in Home Assistant when a connector keeps failing', 'required': False, 'default': 'true',
+                           'note': 'Needs the Home Assistant URL and token above. Requires a service restart to apply.'},
+        'ALERT_AFTER_MINUTES': {'type': 'number', 'label': 'Alert after failing for (minutes)', 'required': False, 'default': '10', 'min': 1,
+                                'note': 'Day-type sensors alert on the first failure, since they are only checked once a day.'},
+        'HA_NOTIFY_SERVICE': {'type': 'text', 'label': 'Also push via notify service (optional)', 'required': False, 'placeholder': 'mobile_app_my_phone',
+                              'note': 'Leave blank for the Home Assistant notification bell only.'},
+    },
     'ha_screen (Dashboard Screenshot)': {
         # Renamed from the legacy SLEEP_SCREEN_* prefix — config.py still
         # reads the old names as fallbacks, but this UI writes the new ones.

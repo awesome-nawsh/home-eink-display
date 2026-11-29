@@ -237,7 +237,9 @@ BOOT_CHECK_TIMEOUT = float(os.getenv('BOOT_CHECK_TIMEOUT', '3'))
 INTERNET_CHECK_URL = os.getenv('INTERNET_CHECK_URL', 'https://www.google.com/generate_204')
 
 # Home Assistant Configuration
-HOME_ASSISTANT_API_URL = os.getenv('HOME_ASSISTANT_API_URL')
+# Base URL, e.g. http://homeassistant.local:8123. A trailing '/api' (as
+# .env.example used to show) is stripped — the code appends /api/... itself.
+HOME_ASSISTANT_API_URL = (os.getenv('HOME_ASSISTANT_API_URL') or '').rstrip('/').removesuffix('/api') or None
 HOME_ASSISTANT_TOKEN = decrypt_value(os.getenv('HOME_ASSISTANT_TOKEN'), _secrets_key)
 HOME_ASSISTANT_WEATHER_ENTITY = os.getenv('HOME_ASSISTANT_WEATHER_ENTITY', 'weather.home')
 
@@ -303,6 +305,14 @@ MQTT_TOPIC_REFRESH = os.getenv('MQTT_TOPIC_REFRESH', defaults.MQTT_TOPIC_REFRESH
 MQTT_TOPIC_STATUS = os.getenv('MQTT_TOPIC_STATUS', defaults.MQTT_TOPIC_STATUS)
 MQTT_TOPIC_CONFIG_RELOAD = os.getenv('MQTT_TOPIC_CONFIG_RELOAD', defaults.MQTT_TOPIC_CONFIG_RELOAD)
 
+# Home Assistant alerts (alerts.py): a notification in HA when a connector
+# keeps failing, and again when it recovers. Needs HOME_ASSISTANT_API_URL/
+# TOKEN. HA_NOTIFY_SERVICE optionally also pushes via a notify service, e.g.
+# mobile_app_my_phone (a leading 'notify.' is accepted and dropped).
+ALERTS_ENABLED = os.getenv('ALERTS_ENABLED', 'true').lower() == 'true'
+ALERT_AFTER_MINUTES = int(os.getenv('ALERT_AFTER_MINUTES', '10'))
+HA_NOTIFY_SERVICE = (os.getenv('HA_NOTIFY_SERVICE') or '').strip().removeprefix('notify.')
+
 # Cache duration
 CACHE_DURATION = int(os.getenv('CACHE_DURATION', '20'))
 WEATHER_CACHE_DURATION = int(os.getenv('WEATHER_CACHE_DURATION', '1800'))
@@ -354,7 +364,8 @@ def validate_configuration():
     if not HOME_ASSISTANT_API_URL or not HOME_ASSISTANT_TOKEN:
         warnings.append(
             "HOME_ASSISTANT_API_URL/HOME_ASSISTANT_TOKEN not set - weather falls back to "
-            "Open-Meteo, and day-type resolution always uses DAY_TYPE_FALLBACK"
+            "Open-Meteo, day-type resolution always uses DAY_TYPE_FALLBACK, and "
+            "connector alerts are off"
         )
 
     # Log results
@@ -370,6 +381,10 @@ def validate_configuration():
         logging.warning("Configuration warnings:")
         for warning in warnings:
             logging.warning(f"  ⚠ {warning}")
+
+    if ALERTS_ENABLED and HOME_ASSISTANT_API_URL and HOME_ASSISTANT_TOKEN:
+        push = f", also pushed via notify.{HA_NOTIFY_SERVICE}" if HA_NOTIFY_SERVICE else ""
+        logging.info(f"Home Assistant alerts on: after {ALERT_AFTER_MINUTES} min of failures{push}")
 
     logging.info("✓ Configuration validated successfully")
     return True

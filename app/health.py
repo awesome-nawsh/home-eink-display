@@ -15,6 +15,7 @@ import socket
 from datetime import datetime, timedelta
 
 from config import boot_timestamp
+import alerts
 
 # Try to import psutil for system monitoring (optional)
 try:
@@ -55,11 +56,13 @@ class SystemHealth:
             'last_update': None
         }
 
-    def record_api_call(self, api_type, success=True):
-        """Record an API call."""
+    def record_api_call(self, api_type, success=True, detail=None):
+        """Record an API call, and feed it to the HA alert monitor (detail:
+        short error text shown in the alert)."""
         self.metrics['api_calls'][api_type] += 1
         if not success:
             self.metrics['api_errors'][api_type] += 1
+        alerts.monitor.record(api_type, success, detail)
 
     def record_display_update(self, manual=False):
         """Record a display update."""

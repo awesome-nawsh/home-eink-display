@@ -175,6 +175,19 @@ sudo visudo -c
 - Set `FORCE_SCREEN=<screen_name>` in `.env` (one of `sleep_screen`, `bus_train_screen`, `daytime_screen`, `ha_screen`) to force any screen on demand, without waiting for its schedule window. Since Phase 4, this and the schedule (`schedule_config.json`) apply live within moments — no restart needed — whether you edit them via the web UI (which pings the running service automatically) or directly in the files over SSH (picked up by a background file-change check). Clear it (`FORCE_SCREEN=`) once you're done testing. Everything else in `.env` still needs a restart.
 - If you want to preview layout changes without touching the Pi at all, `python3 tools/preview_render.py --screen <combined|debug|daytime|sleep|boot>` renders any of the local screens to a PNG on your own machine (needs `Pillow`/`python-dotenv` installed locally) — it can't preview `ha_screen`, since that one fetches a live HA dashboard screenshot.
 
+## 9. Get alerted in Home Assistant when something breaks (optional)
+
+If Home Assistant is configured (`HOME_ASSISTANT_API_URL`/`HOME_ASSISTANT_TOKEN`), the display notifies you in HA's notification bell when one of its connectors keeps failing: LTA bus or train, weather, day-type sensors, journey routing, the MQTT broker, or the `ha_screen` screenshot. It's on by default.
+
+- **When:** after a connector has failed for `ALERT_AFTER_MINUTES` (default 10), with at least two failures in a row, so one slow response never alerts. Day-type sensors alert on their first failure, because they're checked once a day and a failure means the fallback day-type is used all day.
+- **One alert per outage**, then a "recovered after N min" message that replaces it in the bell.
+- **Push to your phone:** set `HA_NOTIFY_SERVICE` to a notify service, e.g. `mobile_app_my_phone`. To find yours, open HA → Developer Tools → Actions and search for `notify.`.
+- **If Home Assistant itself is down**, alerts wait and are sent once it's back, followed by a "Home Assistant was unreachable from … to …" note.
+- **Connectors are only checked while their screen is showing.** A bus outage starts and ends with the bus window: it's noticed while the bus screen is up, and the recovered message comes the next time the bus screen fetches successfully.
+- Turn it off with `ALERTS_ENABLED=false`. All three settings are on the web panel's **Home Assistant Alerts** card, and need a restart to apply.
+
+**Test it** (about 5 minutes): on the web panel set Force Screen to *Bus & Train* and Alert after to `1`, set `API_BUS_URL` to `https://invalid.example` (Advanced card), save and Restart Service. Within about 2–3 minutes an "LTA bus arrivals failing" notification should appear in HA. Put `API_BUS_URL` back, restart, and it changes to "recovered". Then clear Force Screen and set Alert after back to `10`.
+
 ---
 
 ## Troubleshooting
@@ -185,4 +198,5 @@ sudo visudo -c
 - **`/api/restart` fails with a permission error**: the one-time sudoers setup (step 7) hasn't been done yet on this Pi, or it names user `pi` while `web_config` runs as someone else (see step 2).
 - **Service won't start, with `status=217/USER` or `status=200/CHDIR`**: the installed unit file still points at user `pi` or `/home/pi/home-eink-display` but your install is elsewhere. Re-apply the step 6/7 fix-ups, then `sudo systemctl daemon-reload` and restart.
 - **Panel shows a wrong/blank layout**: confirm `SCREEN_WIDTH`/`SCREEN_HEIGHT` in `app/config.py` match your actual panel's `EPD_WIDTH`/`EPD_HEIGHT` (`lib/waveshare_epd/epd7in5b_V2.py`) — `DisplayManager` checks this at startup and refuses to run on a mismatch.
+- **No alerts appear in Home Assistant**: check the startup log for `Home Assistant alerts on`. If it's missing, the HA URL/token aren't set or `ALERTS_ENABLED=false`. A `Home Assistant rejected …` error means a bad token or a mistyped `HA_NOTIFY_SERVICE`.
 - **Deeper architecture/behavior questions**: see [architecture.md](architecture.md) (how it's structured), [specifications.md](specifications.md) (what it does), [design.md](design.md) (why), [screen_layout.md](screen_layout.md) (exact pixel layout), and `todo.md` (what's planned but not built yet).

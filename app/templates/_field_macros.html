@@ -51,7 +51,7 @@
                 id="{{ field_name }}"
                 name="{{ field_name }}"
                 value="true"
-                {% if config.get(field_name, '').lower() == 'true' %}checked{% endif %}
+                {% if config.get(field_name, field_config.get('default', '')).lower() == 'true' %}checked{% endif %}
             >
             <label for="{{ field_name }}" style="margin: 0;">Enable</label>
         </div>
