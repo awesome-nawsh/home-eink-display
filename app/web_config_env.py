@@ -22,7 +22,7 @@ def read_env_file(path):
     return dict(dotenv_values(path))
 
 
-def build_env_updates(form, schema, encrypt_fn):
+def build_env_updates(form, schema, encrypt_fn, toggles=None):
     """Returns (to_set: dict, to_unset: list[str]) built from submitted form
     data and CONFIG_SCHEMA.
 
@@ -34,11 +34,21 @@ def build_env_updates(form, schema, encrypt_fn):
       password values before they're set.
     - Blank non-password optional fields are unset (removed from .env),
       matching the pre-Phase-3 behavior for those fields.
+    - `toggles` ({category: switch field}, CONFIG_SCHEMA's CATEGORY_TOGGLES):
+      when a category's switch is off, its other fields are left out of both
+      lists. They're greyed out (disabled) in the form so the browser doesn't
+      submit them, and treating "not submitted" as blank would otherwise wipe
+      the integration's saved token and entity IDs.
     """
+    toggles = toggles or {}
     to_set = {}
     to_unset = []
-    for fields in schema.values():
+    for category, fields in schema.items():
+        switch = toggles.get(category)
+        switched_off = switch is not None and form.get(switch) != 'true'
         for field_name, field_config in fields.items():
+            if switched_off and field_name != switch:
+                continue
             if field_config['type'] == 'checkbox':
                 to_set[field_name] = 'true' if form.get(field_name) == 'true' else 'false'
                 continue

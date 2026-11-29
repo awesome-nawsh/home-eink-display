@@ -21,6 +21,7 @@ from config import (
     INTERNET_CHECK_URL,
     BUS_API_URL,
     HOME_ASSISTANT_API_URL,
+    HOME_ASSISTANT_ENABLED,
     HOME_ASSISTANT_TOKEN,
 )
 
@@ -80,15 +81,18 @@ def check_home_assistant():
 
 
 def run_all_checks():
-    """Runs all four checks sequentially (each is short-timeout and this
-    only happens once at boot, so parallelizing isn't worth the added
-    complexity) and returns an ordered list of (label, passed) pairs."""
+    """Runs the checks sequentially (each is short-timeout and this only
+    happens once at boot, so parallelizing isn't worth the added complexity)
+    and returns an ordered list of (label, passed) pairs. Home Assistant is
+    only checked while HOME_ASSISTANT_ENABLED is on."""
     results = [
         ("Network", check_network()),
         ("Internet", check_internet()),
         ("LTA API", check_lta_api()),
-        ("Home Assistant", check_home_assistant()),
     ]
+    # Switched off on purpose, so not a failure worth a red cross
+    if HOME_ASSISTANT_ENABLED:
+        results.append(("Home Assistant", check_home_assistant()))
     logging.info("Boot connectivity checks: " + ", ".join(format_checklist_lines(results)))
     return results
 

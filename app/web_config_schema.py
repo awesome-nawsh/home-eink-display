@@ -9,7 +9,8 @@ display-only — nothing keys on them (build_env_updates iterates fields).
 Field dict keys: type (text|password|number|select|checkbox), label,
 required, default (optional), options (for select), min/max (for number),
 placeholder (optional), note (optional — extra helper text distinct from
-placeholder, e.g. deprecation/legacy-fallback explanations).
+placeholder, e.g. deprecation/legacy-fallback explanations), section
+(optional — starts a sub-heading within the card at this field).
 """
 from scheduler import SCREEN_NAMES, SCREEN_DISPLAY_NAMES
 
@@ -17,6 +18,17 @@ from scheduler import SCREEN_NAMES, SCREEN_DISPLAY_NAMES
 # a click to open). Everything else renders expanded.
 COLLAPSED_CATEGORIES = {'Advanced'}
 
+# Integration cards with an on/off switch: the named checkbox field is shown
+# at the top of the card, and while it's off the card's other fields are
+# greyed out and left untouched on save (web_config_env.build_env_updates),
+# so switching an integration off never wipes its token or entity IDs.
+CATEGORY_TOGGLES = {
+    'Journey Times': 'SHOW_JOURNEY_TIME',
+    'Home Assistant': 'HOME_ASSISTANT_ENABLED',
+    'MQTT': 'MQTT_ENABLED',
+}
+
+# A field's optional 'section' key starts a sub-heading within its card.
 CONFIG_SCHEMA = {
     'Core Settings': {
         'API_KEY': {'type': 'password', 'label': 'LTA DataMall API Key', 'required': True},
@@ -38,18 +50,8 @@ CONFIG_SCHEMA = {
             'font_sample': True,  # renders a live /api/font_sample preview below the select
         },
     },
-    'Weather': {
-        'HOME_ASSISTANT_WEATHER_ENTITY': {'type': 'text', 'label': 'HA Weather Entity ID', 'required': False, 'default': 'weather.home'},
-        'WEATHER_LAT': {'type': 'text', 'label': 'Weather Latitude (optional)', 'required': False, 'placeholder': '1.3521',
-                        'note': 'Used by the Open-Meteo fallback when Home Assistant weather is unavailable. Leave blank to use the bus stop’s own coordinates.'},
-        'WEATHER_LON': {'type': 'text', 'label': 'Weather Longitude (optional)', 'required': False, 'placeholder': '103.8198'},
-        'WEATHER_CACHE_DURATION': {'type': 'number', 'label': 'Weather Cache Duration (seconds)', 'required': False, 'default': '1800'},
-        'HOME_ASSISTANT_AQI_ENTITY': {'type': 'text', 'label': 'HA Air Quality Entity (optional)', 'required': False, 'default': 'sensor.aqi_hourly_average',
-                                       'note': 'Air quality shown next to the weather. Falls back to NEA’s public 24h PSI (worst region) when this sensor is unavailable; clear it to always use the PSI.'},
-        'HOME_ASSISTANT_AQI_CATEGORY_ENTITY': {'type': 'text', 'label': 'HA Air Quality Category Entity (optional)', 'required': False, 'default': 'sensor.aqi_category'},
-    },
-    'Journey Time Settings': {
-        'SHOW_JOURNEY_TIME': {'type': 'checkbox', 'label': 'Enable Journey Time Tracking', 'required': False},
+    'Journey Times': {
+        'SHOW_JOURNEY_TIME': {'type': 'checkbox', 'label': 'Show journey times', 'required': False},
         'BUS_SERVICES_TO_TRACK': {'type': 'text', 'label': 'Bus Services to Track (comma-separated)', 'required': False, 'placeholder': '67,969,75'},
         'JOURNEY_DESTINATION': {'type': 'text', 'label': 'Journey Destination', 'required': False, 'placeholder': 'School Name, Singapore'},
         'JOURNEY_DESTINATION_SHORT': {'type': 'text', 'label': 'Short Display Name (optional)', 'required': False, 'placeholder': 'School'},
@@ -58,35 +60,57 @@ CONFIG_SCHEMA = {
         'ONEMAP_API_KEY': {'type': 'password', 'label': 'OneMap API Key (optional)', 'required': False},
         'JOURNEY_TIME_CACHE_DURATION': {'type': 'number', 'label': 'Journey Cache Duration (seconds)', 'required': False, 'default': '1800'},
     },
-    'Home Assistant': {
-        'HOME_ASSISTANT_API_URL': {'type': 'text', 'label': 'Home Assistant API URL', 'required': False, 'placeholder': 'http://homeassistant.local:8123'},
-        'HOME_ASSISTANT_TOKEN': {'type': 'password', 'label': 'Home Assistant Long-Lived Token', 'required': False},
-        'HOME_ASSISTANT_DASHBOARD_URL': {'type': 'text', 'label': 'Dashboard/Screenshot URL (ha_screen)', 'required': False,
-                                          'note': 'Renamed from HOME_ASSISTANT_SLEEP_URL, which is still read as a fallback if this is unset, but no longer written by this UI.'},
+    'Weather': {
+        'WEATHER_LAT': {'type': 'text', 'label': 'Weather Latitude (optional)', 'required': False, 'placeholder': '1.3521',
+                        'note': 'Used by Open-Meteo, the weather source when Home Assistant is off or unavailable. Leave blank to use the bus stop’s own coordinates.'},
+        'WEATHER_LON': {'type': 'text', 'label': 'Weather Longitude (optional)', 'required': False, 'placeholder': '103.8198'},
+        'WEATHER_CACHE_DURATION': {'type': 'number', 'label': 'Weather Cache Duration (seconds)', 'required': False, 'default': '1800'},
     },
-    'Home Assistant Alerts': {
+    'Home Assistant': {
+        'HOME_ASSISTANT_ENABLED': {'type': 'checkbox', 'label': 'Use Home Assistant', 'required': False, 'default': 'true',
+                                   'note': 'Off: no Home Assistant calls at all. Weather comes from Open-Meteo, day-type uses the fallback, and alerts and the dashboard screen are off. Your settings below are kept. Requires a service restart to apply.'},
+        'HOME_ASSISTANT_API_URL': {'type': 'text', 'label': 'Home Assistant URL', 'required': False, 'placeholder': 'http://homeassistant.local:8123',
+                                   'section': 'Connection'},
+        'HOME_ASSISTANT_TOKEN': {'type': 'password', 'label': 'Home Assistant Long-Lived Token', 'required': False},
+        'HOME_ASSISTANT_WEATHER_ENTITY': {'type': 'text', 'label': 'Weather Entity ID', 'required': False, 'default': 'weather.home',
+                                          'section': 'Weather & air quality'},
+        'HOME_ASSISTANT_AQI_ENTITY': {'type': 'text', 'label': 'Air Quality Entity (optional)', 'required': False, 'default': 'sensor.aqi_hourly_average',
+                                      'note': 'Air quality shown next to the weather. Falls back to NEA’s public 24h PSI (worst region) when this sensor is unavailable; clear it to always use the PSI.'},
+        'HOME_ASSISTANT_AQI_CATEGORY_ENTITY': {'type': 'text', 'label': 'Air Quality Category Entity (optional)', 'required': False, 'default': 'sensor.aqi_category'},
+        'HOME_ASSISTANT_SCHOOL_DAY_ENTITY': {'type': 'text', 'label': 'School Day Sensor Entity', 'required': False, 'default': 'binary_sensor.school_day',
+                                             'section': 'Day-type sensors'},
+        'HOME_ASSISTANT_WORKDAY_ENTITY': {'type': 'text', 'label': 'Workday Sensor Entity', 'required': False, 'default': 'binary_sensor.workday_sensor'},
+        'HOME_ASSISTANT_DASHBOARD_URL': {'type': 'text', 'label': 'Dashboard/Screenshot URL', 'required': False,
+                                         'section': 'Dashboard screen (ha_screen)',
+                                         'note': 'Renamed from HOME_ASSISTANT_SLEEP_URL, which is still read as a fallback if this is unset, but no longer written by this UI.'},
+        # Renamed from the legacy SLEEP_SCREEN_* prefix — config.py still
+        # reads the old names as fallbacks, but this UI writes the new ones.
+        'HA_SCREEN_DASHBOARD': {'type': 'text', 'label': 'Dashboard to Screenshot', 'required': False, 'placeholder': 'http://homeassistant.local:8123/lovelace/eink'},
+        'HA_SCREEN_EINK_MODE': {'type': 'select', 'label': 'Puppeteer E-ink Mode', 'options': ['1', '2'], 'required': False,
+                                'note': '1 = black/white, 2 = black/white/red'},
+        'HA_SCREEN_ZOOM': {'type': 'text', 'label': 'Zoom Level', 'required': False, 'default': '1'},
+        'HA_SCREEN_FORMAT': {'type': 'text', 'label': 'Output Format (optional)', 'required': False, 'placeholder': 'png'},
+        'HA_SCREEN_WAIT': {'type': 'number', 'label': 'Wait Before Screenshot (ms)', 'required': False, 'default': '5000'},
+        'HA_SCREEN_THEME': {'type': 'text', 'label': 'HA Theme', 'required': False, 'default': 'Graphite E-ink Light'},
         'ALERTS_ENABLED': {'type': 'checkbox', 'label': 'Alert in Home Assistant when a connector keeps failing', 'required': False, 'default': 'true',
-                           'note': 'Needs the Home Assistant URL and token above. Requires a service restart to apply.'},
+                           'section': 'Alerts', 'note': 'Requires a service restart to apply.'},
         'ALERT_AFTER_MINUTES': {'type': 'number', 'label': 'Alert after failing for (minutes)', 'required': False, 'default': '10', 'min': 1,
                                 'note': 'Day-type sensors alert on the first failure, since they are only checked once a day.'},
         'HA_NOTIFY_SERVICE': {'type': 'text', 'label': 'Also push via notify service (optional)', 'required': False, 'placeholder': 'mobile_app_my_phone',
                               'note': 'Leave blank for the Home Assistant notification bell only.'},
     },
-    'ha_screen (Dashboard Screenshot)': {
-        # Renamed from the legacy SLEEP_SCREEN_* prefix — config.py still
-        # reads the old names as fallbacks, but this UI writes the new ones.
-        'HA_SCREEN_DASHBOARD': {'type': 'text', 'label': 'Dashboard to Screenshot', 'required': False, 'placeholder': 'http://homeassistant.local:8123/lovelace/eink'},
-        'HA_SCREEN_EINK_MODE': {'type': 'select', 'label': 'Puppeteer E-ink Mode', 'options': ['1', '2'], 'required': False,
-                                 'note': '1 = black/white, 2 = black/white/red'},
-        'HA_SCREEN_ZOOM': {'type': 'text', 'label': 'Zoom Level', 'required': False, 'default': '1'},
-        'HA_SCREEN_FORMAT': {'type': 'text', 'label': 'Output Format (optional)', 'required': False, 'placeholder': 'png'},
-        'HA_SCREEN_WAIT': {'type': 'number', 'label': 'Wait Before Screenshot (ms)', 'required': False, 'default': '5000'},
-        'HA_SCREEN_THEME': {'type': 'text', 'label': 'HA Theme', 'required': False, 'default': 'Graphite E-ink Light'},
+    'MQTT': {
+        'MQTT_ENABLED': {'type': 'checkbox', 'label': 'Use MQTT', 'required': False},
+        'MQTT_BROKER': {'type': 'text', 'label': 'MQTT Broker Address', 'required': False, 'default': 'localhost'},
+        'MQTT_PORT': {'type': 'number', 'label': 'MQTT Port', 'required': False, 'default': '1883'},
+        'MQTT_USERNAME': {'type': 'text', 'label': 'MQTT Username', 'required': False},
+        'MQTT_PASSWORD': {'type': 'password', 'label': 'MQTT Password', 'required': False},
+        'MQTT_TOPIC_REFRESH': {'type': 'text', 'label': 'Refresh Topic', 'required': False, 'default': 'eink/display/refresh'},
+        'MQTT_TOPIC_STATUS': {'type': 'text', 'label': 'Status Topic', 'required': False, 'default': 'eink/display/status'},
     },
-    'Day-Type & Scheduler': {
-        'HOME_ASSISTANT_SCHOOL_DAY_ENTITY': {'type': 'text', 'label': 'School Day Sensor Entity', 'required': False, 'default': 'binary_sensor.school_day'},
-        'HOME_ASSISTANT_WORKDAY_ENTITY': {'type': 'text', 'label': 'Workday Sensor Entity', 'required': False, 'default': 'binary_sensor.workday_sensor'},
-        'DAY_TYPE_FALLBACK': {'type': 'select', 'label': 'Day-Type Fallback', 'options': ['school_day', 'work_day', 'off_day'], 'required': False},
+    'Schedule & Testing': {
+        'DAY_TYPE_FALLBACK': {'type': 'select', 'label': 'Day-Type Fallback', 'options': ['school_day', 'work_day', 'off_day'], 'required': False,
+                              'note': 'Used when the Home Assistant day-type sensors are off or unavailable.'},
         'FORCE_SCREEN': {
             # No blank entry here — the select macro renders its own
             # "-- Select --" empty option as the "normal operation" choice.
@@ -98,24 +122,14 @@ CONFIG_SCHEMA = {
             'options': list(SCREEN_NAMES), 'option_labels': SCREEN_DISPLAY_NAMES,
             'required': False, 'dynamic': True,
         },
-    },
-    'MQTT Settings': {
-        'MQTT_ENABLED': {'type': 'checkbox', 'label': 'Enable MQTT', 'required': False},
-        'MQTT_BROKER': {'type': 'text', 'label': 'MQTT Broker Address', 'required': False, 'default': 'localhost'},
-        'MQTT_PORT': {'type': 'number', 'label': 'MQTT Port', 'required': False, 'default': '1883'},
-        'MQTT_USERNAME': {'type': 'text', 'label': 'MQTT Username', 'required': False},
-        'MQTT_PASSWORD': {'type': 'password', 'label': 'MQTT Password', 'required': False},
-        'MQTT_TOPIC_REFRESH': {'type': 'text', 'label': 'Refresh Topic', 'required': False, 'default': 'eink/display/refresh'},
-        'MQTT_TOPIC_STATUS': {'type': 'text', 'label': 'Status Topic', 'required': False, 'default': 'eink/display/status'},
-    },
-    'Schedule Settings (Legacy Fallback)': {
-        'WAKE_HOUR': {'type': 'number', 'label': 'Wake Hour (24hr format)', 'required': False, 'default': '7', 'min': '0', 'max': '23',
-                      'note': 'Legacy fallback — only used if schedule_config.json is missing or invalid. Edit the schedule directly on the Schedule page.'},
-        'SLEEP_HOUR': {'type': 'number', 'label': 'Sleep Hour (24hr format)', 'required': False, 'default': '22', 'min': '0', 'max': '23',
-                       'note': 'Legacy fallback — see Schedule page.'},
         'WAKE_INTERVAL': {'type': 'number', 'label': 'Wake Update Interval (seconds)', 'required': False, 'default': '30'},
         'SLEEP_INTERVAL': {'type': 'number', 'label': 'Sleep Update Interval (seconds)', 'required': False, 'default': '300'},
         'DEBUG_SKIP_TIME_CHECK': {'type': 'checkbox', 'label': 'Debug Mode (Always Awake)', 'required': False},
+        'WAKE_HOUR': {'type': 'number', 'label': 'Wake Hour (24hr format)', 'required': False, 'default': '7', 'min': '0', 'max': '23',
+                      'section': 'Legacy schedule fallback',
+                      'note': 'Only used if schedule_config.json is missing or invalid. Edit the schedule directly on the Schedule page.'},
+        'SLEEP_HOUR': {'type': 'number', 'label': 'Sleep Hour (24hr format)', 'required': False, 'default': '22', 'min': '0', 'max': '23',
+                       'note': 'Legacy fallback — see Schedule page.'},
     },
     'Advanced': {
         # Rarely-touched knobs: the LTA endpoints only change if LTA changes
