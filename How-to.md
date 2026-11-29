@@ -99,7 +99,7 @@ It backs up your existing `.env`, encrypts plaintext secrets at rest, renames `H
 
 ## 5. Configure the screen schedule (optional)
 
-The display has four screens — `sleep_screen` (overnight), `bus_train_screen` (bus/train view, school-day only), `daytime_screen` (placeholder), `ha_screen` (HA dashboard, lowest priority) — each with its own daily time window in `app/schedule_config.json`. If you skip this step, a schedule is derived automatically from the legacy `WAKE_HOUR`/`SLEEP_HOUR` values in `.env`.
+The display has four screens — `sleep_screen` (overnight), `bus_train_screen` (bus/train view, school-day only), `daytime_screen` (word clock, date and weather), `ha_screen` (HA dashboard, lowest priority) — each with its own daily time window in `app/schedule_config.json`. If you skip this step, a schedule is derived automatically from the legacy `WAKE_HOUR`/`SLEEP_HOUR` values in `.env`.
 
 ```bash
 cp app/schedule_config.json.example app/schedule_config.json

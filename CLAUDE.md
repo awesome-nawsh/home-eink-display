@@ -3,7 +3,7 @@
 ## What This Is
 A Raspberry Pi e-ink display that shows Singapore bus arrival times, MRT disruption alerts, weather, and journey-time estimates during the day, an overnight sleep screen, and (optionally) a Home Assistant dashboard screenshot. Adapted from [awesomelionel's project](https://github.com/awesomelionel/singapore-bus-timing-edisplay).
 
-**Current version:** v15 (daytime word clock, Open-Meteo weather fallback, font chooser, web UI polish — on top of v14's module-split/scheduler/web-config rewrite)
+**Current version:** v15.6 (v15: daytime word clock, Open-Meteo weather fallback, font chooser, web UI polish, on top of v14's module-split/scheduler/web-config rewrite; v15.3–v15.6: fetcher robustness, code cleanup, Home Assistant alerts for failing connectors)
 **Status:** Production, running as two systemd services on a Raspberry Pi Zero W
 
 Setting this up from scratch? See [How-to.md](How-to.md) for the full step-by-step guide. For how the code is structured, why, and exact pixel layout, see [architecture.md](architecture.md), [design.md](design.md), and [screen_layout.md](screen_layout.md) respectively — this file is a quick-orientation doc, not the deep reference.
@@ -81,7 +81,7 @@ home-eink-display/
 
 Since Phase 2, the display cycles through four screens on independent schedules (`app/schedule_config.json`), with a fixed precedence when windows overlap:
 
-`sleep_screen` (overnight, "ultimate override") > `bus_train_screen` (bus/train/weather/journey view, only eligible on a `school_day`) > `daytime_screen` (placeholder, lowest-precedence fallback) > `ha_screen` (HA dashboard screenshot, only shows in an unclaimed gap).
+`sleep_screen` (overnight, "ultimate override") > `bus_train_screen` (bus/train/weather/journey view, only eligible on a `school_day`) > `daytime_screen` (word clock + date + weather; the fallback when no other window matches) > `ha_screen` (HA dashboard screenshot, only shows in an unclaimed gap).
 
 Day-type (`school_day`/`work_day`/`off_day`) is resolved once per calendar day from two Home Assistant `binary_sensor` entities. See `specifications.md` §3.1 and `design.md` §13 for the full precedence/day-type rationale.
 
@@ -128,6 +128,30 @@ journalctl -u bus_display -f   # live logs
 ```
 
 Upgrading an existing deployment's `.env` from an older phase? Run `python3 tools/migrate_env.py` first (backs up `.env`, encrypts plaintext secrets, adds any new required vars).
+
+---
+
+## Every Change: Check All the Docs
+
+**Any update — code, config or docs, however small — must check every file below for anything it makes out of date, and fix it in the same PR.** Don't update only the obvious file: the docs have repeatedly drifted (e.g. the README still said v14 and called the daytime screen a placeholder long after v15 shipped).
+
+Before opening a PR, search the repo for the names, settings, behaviours and version numbers the change touches (`grep -rn` across `*.md`, `.env.example`, `app/`, `tools/`, `systemd/`), then go through each of these:
+
+- `README.md`: feature descriptions, screenshots, "Future Enhancement Ideas" ticks, current version
+- `CLAUDE.md` (this file): directory structure, current version, screen descriptions, known issues
+- `How-to.md`: setup steps, settings, troubleshooting
+- `specifications.md`: purpose, feature table, functional requirements, configuration reference, known limitations
+- `architecture.md`: module table and data flow
+- `design.md`: add or adjust a numbered section when a design decision is made or changed
+- `screen_layout.md`: any change to what's drawn, or where
+- `todo.md`: tick what's done, add what's deferred
+- `.env.example` and `app/web_config_schema.py`: every new or changed setting appears in both
+- `systemd/` files and the sudoers example: paths, users, commands
+- `ChangeLog.md`: after merge, per the Release Workflow below
+
+`ChangeLog.md`'s older entries and `Dev Log.md` are historical records; don't rewrite them.
+
+In the PR description, list which of these files were updated, and say "checked, no change needed" for the rest.
 
 ---
 
@@ -194,4 +218,4 @@ Local, hardware-free testing: `python3 tools/preview_render.py --screen <combine
 - Secrets-at-rest: `app/.encryption_key` (gitignored, auto-generated on first run) encrypts password-type `.env` values saved through the web UI. Back this file up — losing it makes previously-encrypted secrets unrecoverable and they'd need to be re-entered.
 - `.env` files don't support inline `#` comments after a value (e.g. `FORCE_SCREEN=# bus_train_screen` sets the literal string `"# bus_train_screen"`, not "unset"). Use `FORCE_SCREEN=` or comment out the whole line.
 - `tests/` is harmless to leave deployed on the Pi (no runtime imports, no extra dependencies), but can optionally be excluded from the checked-out working tree via `git sparse-checkout` — see `How-to.md` step 2. A plain `rm -rf tests/` won't stick across a future `git pull`.
-- See `todo.md` for everything planned but not yet built (placeholder `daytime_screen` content, `work_day`/`off_day` distinction, weather/calendar fallbacks for non-HA users, a pluggable screen architecture, etc.).
+- See `todo.md` for everything planned but not yet built (`work_day`/`off_day` distinction, a calendar fallback for non-HA users, a pluggable screen architecture, etc.).

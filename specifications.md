@@ -6,13 +6,13 @@ Functional and configuration reference for the current codebase (v13.0). This is
 
 ## 1. Purpose
 
-A Raspberry Pi Zero W drives a Waveshare 7.5" black/white/red e-ink display mounted in a picture frame. During the day it shows live Singapore bus arrival times and MRT (train) disruption alerts for a household getting kids to school. Outside those hours it switches to a screenshot of a Home Assistant dashboard (weather, calendar, etc.) so the display stays useful all day without needing bus data.
+A Raspberry Pi Zero W drives a Waveshare 7.5" black/white/red e-ink display mounted in a picture frame. During the day it shows live Singapore bus arrival times and MRT (train) disruption alerts for a household getting kids to school. Outside those hours it shows a word clock with the date and weather, an overnight sleep screen, and optionally a screenshot of a Home Assistant dashboard, so the display stays useful all day without needing bus data. It can also notify Home Assistant when one of its data sources keeps failing.
 
 ## 2. Core Features
 
 | Feature | Description | Config |
 |---|---|---|
-| Bus arrival times | Live arrivals for a single bus stop, up to 3 next buses per service, from LTA DataMall | `BUS_STOP_CODE_A`, `A_HEADER` |
+| Bus arrival times | Live arrivals for a single bus stop, up to 3 next buses per service, from LTA DataMall. Rows are capped at what fits on the panel (4, or 3 with journey times); any remaining services are listed on a `+N more: …` line | `BUS_STOP_CODE_A`, `A_HEADER` |
 | Bus load indicator | Per-arrival crowding level (Seats/Standing/Limited) shown as an icon + fill bar | derived from LTA `Load` field |
 | MRT/train disruptions | Current disruption alerts (line, direction, affected stations, free-text advisory) or an "all clear" state | `TRAIN_API_URL` |
 | Journey time estimate | Optional: for specific tracked bus services, computes total time-to-destination (wait + transit) via a routing API | `SHOW_JOURNEY_TIME`, `BUS_SERVICES_TO_TRACK`, `JOURNEY_DESTINATION`, `ROUTING_API_PROVIDER` |
@@ -30,7 +30,8 @@ A Raspberry Pi Zero W drives a Waveshare 7.5" black/white/red e-ink display moun
 | Web config: schedule editing | `/schedule` page edits `schedule_config.json`'s four screen windows directly, surfacing `scheduler.detect_overlaps()` conflict warnings in the UI | schedule entry in `schedule_config.json` |
 | Web config: screen preview | `/preview` page renders any of `combined`/`daytime`/`sleep`/`boot`/`debug` (not `ha_screen`, which needs a live HA fetch) to a PNG in the browser, with scenario toggles (train disruption, weather unavailable, no journey time, manual refresh) — the same hardware-free code path as `tools/preview_render.py`, so no SSH access or waiting for a screen's scheduled window is needed to see what it looks like | none — read-only, no `.env`/schedule changes |
 | Secrets at rest | Password-type `.env` fields are encrypted (`enc:` prefix) when saved through the web UI; `config.py` decrypts transparently on read. Protects a leaked/shared/committed `.env` in isolation, not a compromised device | `SECRETS_KEY_PATH` |
-| Font chooser | Display typeface selected from a bundled registry (Atkinson weight pairings, Inter, IBM Plex Sans, Noto Sans); unknown names fall back to Atkinson Regular. Restart-required | `DISPLAY_FONT` |
+| Font chooser | Display typeface selected from a bundled registry of ten (Atkinson weight pairings, Inter, IBM Plex Sans, Noto Sans, Bitter, Literata, Lexend, Fira Sans); unknown names fall back to Atkinson Regular. Restart-required | `DISPLAY_FONT` |
+| Home Assistant alerts | When a connector (LTA bus/train, weather, day-type sensors, journey routing, MQTT broker, `ha_screen` screenshot) has failed for `ALERT_AFTER_MINUTES` with at least two consecutive failures, sends an HA persistent notification (and optional `notify.<service>` push); one per outage, replaced by "recovered after N min". Day-type alerts on its first failure. Queued while HA is down. See §3.5 and design.md §16 | `ALERTS_ENABLED`, `ALERT_AFTER_MINUTES`, `HA_NOTIFY_SERVICE` |
 | Debug screen | Full-screen dump of all resolved config values for troubleshooting, shown at boot for 5s | `DEBUG_SKIP_TIME_CHECK=true` |
 
 ## 3. Functional Requirements
@@ -46,7 +47,7 @@ A Raspberry Pi Zero W drives a Waveshare 7.5" black/white/red e-ink display moun
 
 ### 3.2 Data freshness & resilience
 - Bus and train data are cached for 20s (hardcoded, `CACHE_DURATION`), weather for `WEATHER_CACHE_DURATION` (default 1800s), journey-time lookups for `JOURNEY_TIME_CACHE_DURATION` (default 1800s).
-- On a failed live fetch, the last good cached value is served regardless of TTL rather than showing an error or blank section — the display should always show plausible data if it has ever successfully fetched it once.
+- On a failed live fetch, the last good cached value is served past its normal TTL rather than showing an error or blank section: bus/train for up to `STALE_DATA_MAX_AGE` (see §3.5), weather indefinitely. A malformed response (a missing field or wrong JSON shape) counts as a failed fetch, so it can't crash the display.
 - Per-endpoint exponential backoff (starting 60s, doubling, capped at 900s) prevents hammering a consistently-failing API. A manual refresh (MQTT-triggered) bypasses both the TTL cache and the backoff window to force a real attempt.
 - All outbound HTTP requests go through a `requests.Session` configured to auto-retry on 500/502/503/504 (3 attempts, exponential backoff).
 
@@ -54,13 +55,14 @@ A Raspberry Pi Zero W drives a Waveshare 7.5" black/white/red e-ink display moun
 - Publishing any of `refresh|update|on|1|true` (case-insensitive) to `MQTT_TOPIC_REFRESH` sets a flag the main loop picks up on its next iteration: it clears the entire cache, forces a live fetch, and if the display is currently asleep, wakes the panel immediately to show the refreshed data.
 
 ### 3.4 Startup validation
-- On launch, `validate_configuration()` checks required variables are present and internally consistent (e.g. `ROUTING_API_PROVIDER=google` requires `GOOGLE_MAPS_API_KEY`). Missing required config aborts startup with exit code 1; missing optional config logs a warning and the corresponding feature degrades gracefully (e.g. no HA token → weather section stays empty, not a crash).
+- On launch, `validate_configuration()` checks required variables are present and internally consistent (e.g. `ROUTING_API_PROVIDER=google` requires `GOOGLE_MAPS_API_KEY`). Missing required config aborts startup with exit code 1; missing optional config logs a warning and the corresponding feature degrades gracefully (e.g. no HA token → weather comes from Open-Meteo, day-type uses `DAY_TYPE_FALLBACK`, and alerts are off, not a crash).
 
 ### 3.5 Reliability / self-recovery
 - Hang detection is systemd's watchdog: the unit runs with `Type=notify` + `WatchdogSec=900`, and the main loop pings `sd_notify('WATCHDOG=1')` every tick. If the pings stop (hung loop, wedged network/GPIO call), systemd kills and restarts the process — the app does not attempt in-process recovery.
 - During an LTA API outage, bus/train sections keep showing last-known-good data for up to `STALE_DATA_MAX_AGE` (default 600s), then switch to an explicit "data unavailable" error for that section. A successful-but-empty API response (no buses running) is not an error and renders blank. Weather serves stale data indefinitely (it ages gracefully).
 - The display process writes a per-tick health snapshot (uptime, active screen, day-type, MQTT state, API counters) to `STATUS_FILE_PATH` (default `/tmp/bus_display_status.json`); the web panel's status bar reads it via `/api/status`. That same endpoint also reports the web panel's own uptime (`web_config` key, computed directly from its own process start time — no file involved, since it's the process serving the request).
-- `SIGINT`/`SIGTERM` and normal exit both run a cleanup path: disconnect MQTT, close the HTTP session, log final stats, and release GPIO pins via the Waveshare driver's `module_exit(cleanup=True)`.
+- Connector failures are reported to Home Assistant (§2, "Home Assistant alerts"). The display clears its own old alert notifications at startup, since outage state isn't persisted across a restart.
+- `SIGINT`/`SIGTERM` and normal exit both run a cleanup path, once per shutdown: disconnect MQTT, close the HTTP session, log final stats, and release GPIO pins via the Waveshare driver's `module_exit(cleanup=True)`.
 
 ## 4. Non-Functional Requirements
 
@@ -79,16 +81,17 @@ Full list of environment variables — see `.env.example` as the source of truth
 | Bus stop identity | `A_HEADER`, `BUS_STOP_CODE_A` |
 | Journey time (optional) | `SHOW_JOURNEY_TIME`, `BUS_SERVICES_TO_TRACK`, `JOURNEY_DESTINATION`, `JOURNEY_DESTINATION_SHORT`, `ROUTING_API_PROVIDER`, `ONEMAP_API_KEY`, `GOOGLE_MAPS_API_KEY`, `JOURNEY_TIME_CACHE_DURATION` |
 | Schedule (legacy fallback) | `WAKE_HOUR`, `SLEEP_HOUR`, `WAKE_INTERVAL`, `SLEEP_INTERVAL`, `DEBUG_SKIP_TIME_CHECK` |
-| Three-screen scheduler | `SCHEDULE_CONFIG_PATH` (see `schedule_config.json.example`) |
+| Four-screen scheduler | `SCHEDULE_CONFIG_PATH` (see `schedule_config.json.example`) |
 | Day-type resolution | `HOME_ASSISTANT_SCHOOL_DAY_ENTITY`, `HOME_ASSISTANT_WORKDAY_ENTITY`, `DAY_TYPE_FALLBACK` |
 | Boot connectivity checklist | `BOOT_CHECK_TIMEOUT`, `INTERNET_CHECK_URL` |
 | Screen override (testing) | `FORCE_SCREEN` |
-| Home Assistant — weather | `HOME_ASSISTANT_API_URL`, `HOME_ASSISTANT_TOKEN`, `HOME_ASSISTANT_WEATHER_ENTITY`, `WEATHER_CACHE_DURATION` |
+| Home Assistant — weather | `HOME_ASSISTANT_API_URL` (base URL; a trailing `/api` is accepted), `HOME_ASSISTANT_TOKEN`, `HOME_ASSISTANT_WEATHER_ENTITY`, `WEATHER_CACHE_DURATION`, `WEATHER_LAT`, `WEATHER_LON`, `HOME_ASSISTANT_AQI_ENTITY`, `HOME_ASSISTANT_AQI_CATEGORY_ENTITY` |
+| Home Assistant — alerts | `ALERTS_ENABLED`, `ALERT_AFTER_MINUTES`, `HA_NOTIFY_SERVICE` |
 | Home Assistant — ha_screen | `HOME_ASSISTANT_DASHBOARD_URL` (falls back to legacy `HOME_ASSISTANT_SLEEP_URL`), `HA_SCREEN_DASHBOARD`, `HA_SCREEN_EINK_MODE`, `HA_SCREEN_ZOOM`, `HA_SCREEN_FORMAT`, `HA_SCREEN_WAIT`, `HA_SCREEN_THEME` (each falls back to its legacy `SLEEP_SCREEN_*` name) |
 | MQTT | `MQTT_ENABLED`, `MQTT_BROKER`, `MQTT_PORT`, `MQTT_USERNAME`, `MQTT_PASSWORD`, `MQTT_TOPIC_REFRESH`, `MQTT_TOPIC_STATUS`, `MQTT_TOPIC_CONFIG_RELOAD` |
 | Web config panel | `WEB_CONFIG_PORT`, `WEB_CONFIG_HOST`, `WEB_CONFIG_USERNAME`, `WEB_CONFIG_PASSWORD_HASH`, `WEB_CONFIG_SECRET_KEY` (both of the latter two required — no insecure fallback) |
 | Secrets at rest | `SECRETS_KEY_PATH` |
-| Caching | `CACHE_DURATION` |
+| Caching | `CACHE_DURATION`, `STALE_DATA_MAX_AGE` |
 | Logging | `LOG_LEVEL` |
 
 ## 6. Known Limitations / Future Work
