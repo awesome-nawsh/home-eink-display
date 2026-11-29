@@ -171,6 +171,9 @@ runtime cost) — tracked here so they aren't re-flagged as new discoveries late
 
 ## Future features (not yet scheduled to a phase)
 
+- [x] Home Assistant alerts when a connector keeps failing — done in v15.6 (`app/alerts.py`, see design.md §16).
+- [ ] Optional per-connector MQTT "problem" sensors (via MQTT discovery) alongside the HA notifications, for
+      dashboards and user-written automations. Considered for v15.6 and parked in favour of REST notifications.
 - [x] Weather fallback — done in v15: `get_weather()` chains Home Assistant → Open-Meteo
       (free/no-key, `WEATHER_LAT`/`WEATHER_LON` or the bus stop's coordinates) → stale cache.
 - [ ] Full no-HA/no-MQTT operation: audit every HA/MQTT-dependent feature and make sure each
